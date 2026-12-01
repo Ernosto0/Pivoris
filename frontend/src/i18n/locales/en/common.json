@@ -277,7 +277,10 @@
   "settings": {
     "briefings": {
       "title": "Morning briefing & daily report",
-      "description": "Receive a natural-language overnight summary each morning and a daily wrap-up each evening on Telegram, WhatsApp, and in the app.",
+      "description": "Receive a natural-language overnight summary each morning and a daily wrap-up each evening in the app.",
+      "descriptionTelegram": "Receive a natural-language overnight summary each morning and a daily wrap-up each evening on Telegram and in the app.",
+      "descriptionWhatsapp": "Receive a natural-language overnight summary each morning and a daily wrap-up each evening on WhatsApp and in the app.",
+      "descriptionAll": "Receive a natural-language overnight summary each morning and a daily wrap-up each evening on Telegram, WhatsApp, and in the app.",
       "morningEnabled": "Send overnight morning briefing",
       "morningHour": "Morning briefing time",
       "eveningHour": "Evening report time",
@@ -882,7 +885,6 @@
     "oauthConnected": "Google Calendar connected.",
     "openConnection": "Connect or manage Google Calendar",
     "configurePermissions": "Configure booking permissions",
-    "googleConfigHint": "To connect a real Google account, set CALENDAR_ENABLED_PROVIDERS=google,mock and GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in .env.",
     "upcomingTitle": "Upcoming appointments",
     "noAppointments": "No upcoming appointments scheduled yet.",
     "accountLabel": "Calendar account",

@@ -8,6 +8,7 @@ import { ChoiceField, SelectField } from "@/components/FormFields";
 import { ClockIcon } from "@/components/icons";
 import { useCurrentWorkspace } from "@/features/workspaces/context";
 import { useUpdateWorkspace } from "@/features/workspaces/hooks";
+import { useChannelAvailability } from "./hooks";
 import { PanelTitle, SettingsPanel } from "./SettingsParts";
 
 const MORNING_HOURS = [5, 6, 7, 8, 9, 10, 11, 12] as const;
@@ -22,6 +23,18 @@ export function BriefingSettings() {
   const { workspace, role } = useCurrentWorkspace();
   const canEdit = role === "owner";
   const update = useUpdateWorkspace(workspace.id);
+  const availability = useChannelAvailability(workspace.id);
+
+  const telegramAvailable = availability.data?.telegram === true;
+  const whatsappAvailable = availability.data?.whatsapp === true;
+  const descriptionKey =
+    telegramAvailable && whatsappAvailable
+      ? "settings.briefings.descriptionAll"
+      : telegramAvailable
+        ? "settings.briefings.descriptionTelegram"
+        : whatsappAvailable
+          ? "settings.briefings.descriptionWhatsapp"
+          : "settings.briefings.description";
 
   const initialMorningEnabled = workspace.settings.morning_briefing_enabled ?? true;
   const initialMorningHour = workspace.settings.morning_briefing_hour ?? 9;
@@ -55,7 +68,7 @@ export function BriefingSettings() {
         id="briefing-settings-title"
         icon={<ClockIcon />}
         title={t("settings.briefings.title")}
-        description={t("settings.briefings.description")}
+        description={t(descriptionKey)}
       />
       <form
         className="flex min-w-0 flex-col gap-4 border-t border-border px-4 py-4 sm:px-5"

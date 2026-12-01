@@ -158,8 +158,18 @@ There is **no audit setting**: audit rows are never deleted in Phase 6 (plan H17
 | `MAIL_FROM` | empty | required when `SMTP_URL` is set | Sender address for transactional emails |
 | `SENTRY_DSN` 🔒 | empty | optional | Optional Sentry-compatible DSN (Phase 8, `P8-07`) |
 | `OPERATOR_ALERT_EMAIL` | empty | recommended | Operator alert destination (Phase 8, `P8-07`) |
+| `TELEGRAM_BOT_USERNAME` | empty | required if Telegram | Bot username (e.g. `PivorisBot`, with or without `@`); required together with `TELEGRAM_BOT_TOKEN` for `telegram_configured` |
 | `TELEGRAM_BOT_TOKEN` 🔒 | empty | required if Telegram | Phase 9 |
 | `TELEGRAM_WEBHOOK_SECRET` 🔒 | empty | required if Telegram webhook | Phase 9 |
+
+## Google Calendar integration
+
+| Variable | dev | prod | Description |
+|---|---|---|---|
+| `CALENDAR_ENABLED_PROVIDERS` | `mock` | `google` if `GOOGLE_CLIENT_ID` is set, else empty (`mock` requires `ALLOW_SIMULATED_WORKSPACES=true`) | Comma-separated calendar provider kinds (`mock`, `google`). Exposed on `GET /api/v1/meta` as `calendar_providers` |
+| `GOOGLE_CLIENT_ID` | empty | required if `google` | Google OAuth 2.0 Web client ID |
+| `GOOGLE_CLIENT_SECRET` 🔒 | empty | required if `google` | Google OAuth 2.0 client secret (`SecretStr`); enabling `google` also requires `TOKEN_ENCRYPTION_KEYS` |
+| `GOOGLE_OAUTH_REDIRECT_URI` | `http://localhost:8000/oauth/google-calendar/callback` | `https://<domain>/oauth/google-calendar/callback` | Must match the Google Cloud Console authorized redirect URI |
 
 ## Production Compose and Caddy packaging parameters (`compose.prod.yml` / `Caddyfile`, Phase 8)
 

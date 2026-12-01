@@ -329,11 +329,6 @@ function CalendarSection({ owner }: { owner: boolean }) {
                   </Button>
                 ) : null}
               </div>
-              {meta.data && !googleAllowed ? (
-                <p className="text-xs text-secondary leading-relaxed">
-                  {t("calendar.googleConfigHint")}
-                </p>
-              ) : null}
             </div>
           ) : null}
         </div>

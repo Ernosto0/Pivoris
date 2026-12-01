@@ -388,6 +388,21 @@ describe("the connections screen", () => {
     await userEvent.click(within(calSection).getByRole("button", { name: "Takvim bağlantısını kes" }));
     expect(await within(calSection).findByText("Henüz bağlı bir takvim yok.")).toBeInTheDocument();
   });
+
+  it("keeps CalendarSection visible without developer .env text when no calendar provider is configured", async () => {
+    mockApi(
+      routes(WS_GOLKENT, () => [account()], {
+        "GET /api/v1/meta": () =>
+          json({ ...META, calendar_providers: [] }),
+      }),
+    );
+    renderApp(PAGE(WS_GOLKENT));
+    const calSection = await screen.findByTestId("calendar-section");
+    expect(await within(calSection).findByRole("button", { name: "Google Takvim'i bağla" })).toBeDisabled();
+    expect(calSection).not.toHaveTextContent(".env");
+    expect(calSection).not.toHaveTextContent("CALENDAR_ENABLED_PROVIDERS");
+    expect(calSection).not.toHaveTextContent("GOOGLE_CLIENT_ID");
+  });
 });
 
 describe("the menus", () => {

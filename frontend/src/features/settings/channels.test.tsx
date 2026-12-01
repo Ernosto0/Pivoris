@@ -129,7 +129,32 @@ describe("Owner Messaging Channel Settings (Telegram)", () => {
     expect(await screen.findByText("Telegram bağlantısı")).toBeInTheDocument();
     const statusBadge = await screen.findByTestId("channel-status-badge");
     expect(statusBadge).toHaveAttribute("data-status", "unlinked");
-    expect(screen.getByRole("button", { name: "Telegram'ı bağla" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Telegram'ı bağla" })).toBeEnabled();
+  });
+
+  it("keeps Telegram visible with connect button disabled when Telegram is unconfigured on the server", async () => {
+    mockApi(
+      routes(WS_GOLKENT, () => [], {
+        [`GET /api/v1/workspaces/${WS_GOLKENT}/channels/availability`]: () =>
+          json({ telegram: false, whatsapp: false }),
+        [`GET /api/v1/workspaces/${WS_GOLKENT}/channels/preferences`]: () =>
+          json({
+            telegram: false,
+            whatsapp: false,
+            app_only: true,
+            channels: {
+              telegram: { status: "unconfigured", last_error: null },
+              whatsapp: { status: "unconfigured", last_error: null },
+            },
+          }),
+      }),
+    );
+    renderApp(PAGE(WS_GOLKENT));
+
+    expect(await screen.findByText("Telegram bağlantısı")).toBeInTheDocument();
+    const statusBadge = await screen.findByTestId("channel-status-badge");
+    expect(statusBadge).toHaveAttribute("data-status", "unconfigured");
+    expect(screen.getByRole("button", { name: "Telegram'ı bağla" })).toBeDisabled();
   });
 
   it("opens modal with 8-character link code, timer, and deep link on connect", async () => {

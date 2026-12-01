@@ -468,4 +468,28 @@ describe("Workspace deletion", () => {
     expect(await screen.findByText("İptal süresi sona erdi.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Silme talebini iptal et" })).toBeNull();
   });
+
+  it("describes briefing delivery using only configured channels", async () => {
+    mockApi(
+      routes({
+        [`GET ${BASE}/channels/availability`]: () => json({ telegram: false, whatsapp: false }),
+      }),
+    );
+    const { unmount } = renderApp(PAGE);
+    const briefing = within(await screen.findByRole("region", { name: "Sabah özeti ve günlük rapor" }));
+    expect(briefing.getByText(/günlük raporu uygulama içinden alın/)).toBeInTheDocument();
+    expect(briefing.queryByText(/Telegram/)).toBeNull();
+    expect(briefing.queryByText(/WhatsApp/)).toBeNull();
+    unmount();
+
+    mockApi(
+      routes({
+        [`GET ${BASE}/channels/availability`]: () => json({ telegram: true, whatsapp: false }),
+      }),
+    );
+    renderApp(PAGE);
+    const withTelegram = within(await screen.findByRole("region", { name: "Sabah özeti ve günlük rapor" }));
+    expect(await withTelegram.findByText(/Telegram ve uygulama içinden alın/)).toBeInTheDocument();
+    expect(withTelegram.queryByText(/WhatsApp/)).toBeNull();
+  });
 });

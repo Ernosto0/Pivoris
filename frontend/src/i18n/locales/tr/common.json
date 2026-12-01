@@ -277,7 +277,10 @@
   "settings": {
     "briefings": {
       "title": "Sabah özeti ve günlük rapor",
-      "description": "Her sabah dün akşamki konuşmaların doğal dilde özetini, akşamları ise günlük raporu Telegram, WhatsApp ve uygulama içinden alın.",
+      "description": "Her sabah dün akşamki konuşmaların doğal dilde özetini, akşamları ise günlük raporu uygulama içinden alın.",
+      "descriptionTelegram": "Her sabah dün akşamki konuşmaların doğal dilde özetini, akşamları ise günlük raporu Telegram ve uygulama içinden alın.",
+      "descriptionWhatsapp": "Her sabah dün akşamki konuşmaların doğal dilde özetini, akşamları ise günlük raporu WhatsApp ve uygulama içinden alın.",
+      "descriptionAll": "Her sabah dün akşamki konuşmaların doğal dilde özetini, akşamları ise günlük raporu Telegram, WhatsApp ve uygulama içinden alın.",
       "morningEnabled": "Sabah özetini gönder",
       "morningHour": "Sabah özeti saati",
       "eveningHour": "Akşam raporu saati",
@@ -882,7 +885,6 @@
     "oauthConnected": "Google Takvim bağlandı.",
     "openConnection": "Google Takvim bağla veya yönet",
     "configurePermissions": "Randevu yetkilerini ayarla",
-    "googleConfigHint": "Gerçek bir Google hesabı bağlamak için .env dosyasında CALENDAR_ENABLED_PROVIDERS=google,mock ve GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET ayarlarını tanımlayın.",
     "upcomingTitle": "Yaklaşan randevular",
     "noAppointments": "Henüz planlanmış yaklaşan bir randevu yok.",
     "accountLabel": "Takvim hesabı",

@@ -165,7 +165,9 @@ export function Channels() {
 
   const telegramStatus =
     preferences.data?.channels?.telegram?.status ??
-    (telegramLink ? "connected" : "unlinked");
+    (telegramLink ? "connected" : availability.data?.telegram === false ? "unconfigured" : "unlinked");
+  const telegramUnconfigured =
+    telegramStatus === "unconfigured" || availability.data?.telegram === false;
   const whatsappStatus =
     preferences.data?.channels?.whatsapp?.status ??
     (whatsappLink ? "connected" : "unlinked");
@@ -304,7 +306,7 @@ export function Channels() {
           <p className="text-sm text-secondary">{t("channels.none")}</p>
           <div>
             <Button
-              disabled={generateCode.isPending}
+              disabled={generateCode.isPending || telegramUnconfigured}
               onClick={handleOpenConnect}
             >
               {generateCode.isPending ? t("common.loading") : t("channels.connect")}
