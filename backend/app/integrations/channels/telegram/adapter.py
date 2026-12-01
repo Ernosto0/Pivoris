@@ -1232,10 +1232,15 @@ class TelegramChannel(OwnerChannel):
         from app.integrations.channels.formatting import format_command_for_telegram
 
         text, reply_markup = format_command_for_telegram(command, recipient)
-        with contextlib.suppress(Exception):
+        if text is None:
+            return
+        try:
             self.client.send_message(
                 chat_id=chat_id,
                 text=text,
                 parse_mode="HTML",
                 reply_markup=reply_markup,
             )
+        except Exception as exc:
+            # The owner gets no answer, so record why. TelegramApiError text is redacted.
+            _log.warning("Telegram command reply failed for command %s: %s", command.id, exc)

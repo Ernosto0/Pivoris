@@ -496,9 +496,8 @@ def test_telegram_free_text_general_command_submission(
     assert command.channel == "telegram"
     assert command.client_request_id == "tg:5001"
 
-    # Verify acknowledgment to Telegram
-    assert len(mock_tg.calls) == 1
-    assert "Komut Alındı" in mock_tg.calls[0]["body"]["text"]
+    # No acknowledgement: the worker sends the answer once the command is interpreted
+    assert mock_tg.calls == []
 
 
 def test_telegram_free_text_never_directly_publishes(

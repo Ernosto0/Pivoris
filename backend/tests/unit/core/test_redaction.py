@@ -4,6 +4,8 @@ import json
 from collections.abc import Iterator
 from typing import Any
 
+import httpx
+import httpx2
 import pytest
 
 from app.core.config import Settings, get_settings
@@ -89,3 +91,18 @@ def test_json_logging_pipeline_redacts_end_to_end(capsys: pytest.CaptureFixture[
     assert line["event"] == "login_attempt"
     assert {"ts", "level", "logger", "env"} <= set(line)
     assert "hunter2" not in json.dumps(line)
+
+
+@pytest.mark.usefixtures("restore_logging")
+@pytest.mark.parametrize("http", [httpx, httpx2], ids=["httpx", "httpx2"])
+def test_http_clients_never_log_request_urls(http: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    """Telegram puts the bot token in the path; some Meta calls put secrets in the query."""
+    configure_logging(
+        Settings(_env_file=None, app_env="development", log_format="json", log_level="DEBUG")
+    )
+    transport = http.MockTransport(lambda request: http.Response(200, json={"ok": True}))
+    with http.Client(transport=transport) as client:
+        client.get("https://api.telegram.org/bot123:PATHSECRET/getMe?access_token=QUERYSECRET")
+    captured = capsys.readouterr()
+    assert "PATHSECRET" not in captured.out + captured.err
+    assert "QUERYSECRET" not in captured.out + captured.err

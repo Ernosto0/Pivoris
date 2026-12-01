@@ -978,8 +978,13 @@ def _handle_general_command(
         ui_locale="tr" if is_tr else "en",
         timezone=ctx.timezone,
     )
+    # A new command has no outcome yet and gets no acknowledgement: the worker sends the
+    # answer. Only a command that is already resolved is answered here.
     msg, reply_markup = format_command_for_telegram(cmd, recipient)
-    tg_client.send_message(chat_id=chat_id, text=msg, parse_mode="HTML", reply_markup=reply_markup)
+    if msg is not None:
+        tg_client.send_message(
+            chat_id=chat_id, text=msg, parse_mode="HTML", reply_markup=reply_markup
+        )
     return "owner_command"
 
 

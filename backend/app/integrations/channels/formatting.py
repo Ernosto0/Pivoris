@@ -8,14 +8,18 @@ from __future__ import annotations
 import html
 from typing import Any
 
+from app.core.config import get_settings
 from app.core.narrator import narrate_fallback
 from app.integrations.channels.base import ChannelRecipient
 
 
 def format_command_for_telegram(
     command: Any, recipient: ChannelRecipient
-) -> tuple[str, dict[str, Any] | None]:
-    """Format an OwnerCommand for Telegram HTML message and inline keyboard."""
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Format an OwnerCommand for Telegram HTML message and inline keyboard.
+
+    The text is ``None`` while there is no outcome yet: nothing should be sent.
+    """
     is_tr = (recipient.ui_locale or "tr").lower().startswith("tr")
     status = getattr(command, "status", None)
     result = getattr(command, "result", None) or {}
@@ -39,7 +43,13 @@ def format_command_for_telegram(
             "Detay vermeniz gerekiyor." if is_tr else "Please clarify:"
         )
         heading = "Açıklama Gerekiyor" if is_tr else "Clarification Needed"
-        text = f"❓ <b>{heading}</b>\n\n{html.escape(str(q_text))}"
+        # The offered options cannot be picked in chat, so say how to go on.
+        how = (
+            "Mesajınızı daha ayrıntılı yazın veya Pivoris uygulamasından yanıtlayın."
+            if is_tr
+            else "Send a more detailed message, or answer in the Pivoris app."
+        )
+        text = f"❓ <b>{heading}</b>\n\n{html.escape(str(q_text))}\n\n{how}"
         return text, None
 
     if status == "awaiting_confirmation":
@@ -48,7 +58,13 @@ def format_command_for_telegram(
             "Onayınız bekleniyor." if is_tr else "Approval required."
         )
         heading = "Onay Gerekiyor" if is_tr else "Confirmation Needed"
-        text = f"⚠️ <b>{heading}</b>\n\n{html.escape(str(summary))}"
+        # A confirmation sends no approval notification, so say where it can be decided.
+        where = (
+            "Onaylamak için Pivoris uygulamasını açın."
+            if is_tr
+            else "Open the Pivoris app to confirm."
+        )
+        text = f"⚠️ <b>{heading}</b>\n\n{html.escape(str(summary))}\n\n{where}"
         return text, None
 
     if status == "completed":
@@ -60,8 +76,11 @@ def format_command_for_telegram(
         report_link = next((lnk for lnk in links if lnk.get("target") == "report"), None)
         if report_link:
             btn_text = "📊 Raporu Aç" if is_tr else "📊 Open Report"
-            # Placeholder web URL
-            web_url = f"/w/{recipient.workspace_id}/more/reports"
+            # Telegram rejects the whole message if a button URL is not absolute.
+            origin = get_settings().frontend_origin.rstrip("/")
+            web_url = f"{origin}/w/{recipient.workspace_id}/more/reports"
+            if report_link.get("date"):
+                web_url += f"?date={report_link['date']}"
             reply_markup = {"inline_keyboard": [[{"text": btn_text, "url": web_url}]]}
         return text, reply_markup
 
@@ -79,16 +98,8 @@ def format_command_for_telegram(
         )
         return f"❌ {html.escape(err_msg)}", None
 
-    # Fallback status
-    raw_text = getattr(command, "raw_text", "")
-    escaped = html.escape(raw_text)
-    if is_tr:
-        msg = (
-            f'⚡ <b>Komut Alındı</b>\n\n<i>"{escaped}"</i>\n\nKomutunuz sıraya alındı ve işleniyor.'
-        )
-    else:
-        msg = f'⚡ <b>Command Received</b>\n\n<i>"{escaped}"</i>\n\nCommand queued for processing.'
-    return msg, None
+    # Still being worked on, or withdrawn: nothing to tell the owner.
+    return None, None
 
 
 def format_command_for_whatsapp(command: Any, recipient: ChannelRecipient) -> str:

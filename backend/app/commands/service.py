@@ -362,6 +362,7 @@ def finish_interpretation(
     if output is None:
         _fail(session, clock, ctx, command, error_code or "LLM_UNAVAILABLE")
         session.commit()
+        _notify_telegram_completion(session, clock, ctx, command)
         return None
     interpretation = output.interpretation
     from app.commands.manage import agent_snapshot
@@ -422,6 +423,8 @@ def finish_interpretation(
         )
 
     session.commit()
+    if resolution is None:  # failed, or waiting for the owner: no later step would answer
+        _notify_telegram_completion(session, clock, ctx, command)
     return resolution
 
 
@@ -472,8 +475,7 @@ def finalize_interpretation(
             clock=clock,
         )
 
-        if command.channel == "telegram":
-            notify_ctx = ctx
+        notify_ctx = ctx
 
     session.commit()
     if notify_ctx is not None:
@@ -486,8 +488,10 @@ def _notify_telegram_completion(
     ctx: WorkspaceContext,
     command: OwnerCommand,
 ) -> None:
-    """Best-effort Telegram message through the channel registry. Runs after the commit so no
-    external call happens inside the transaction."""
+    """Best-effort Telegram message through the channel registry, for commands sent from
+    Telegram. Runs after the commit so no external call happens inside the transaction."""
+    if command.channel != "telegram":
+        return
     try:
         from sqlalchemy import select
 
@@ -540,7 +544,10 @@ def fail_after_dead_job(
         command,
         "LLM_UNAVAILABLE" if error_code == "LLM_UNAVAILABLE" else "INTERNAL_ERROR",
     )
+    found = _requester_context(session, command)
     session.commit()
+    if found is not None:
+        _notify_telegram_completion(session, clock, found[0], command)
 
 
 # --- outcomes -------------------------------------------------------------------------------

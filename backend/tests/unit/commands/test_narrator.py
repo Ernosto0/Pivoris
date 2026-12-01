@@ -102,7 +102,8 @@ def test_format_command_for_telegram_and_whatsapp():
     assert tg_text.startswith("💬 ")
     assert "11" in tg_text
     assert markup is not None
-    assert "inline_keyboard" in markup
+    # Telegram rejects the whole message when a button URL is relative.
+    assert markup["inline_keyboard"][0][0]["url"].startswith("http")
 
     wa_text = format_command_for_whatsapp(DummyCmd(), recipient)
     assert wa_text.startswith("💬 ")
