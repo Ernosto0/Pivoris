@@ -164,6 +164,37 @@ describe("activity feed", () => {
     expect(screen.getByRole("button", { name: "Teknik kayıtlar" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("hides daily-report rows in the default view and shows them in Sistem or Teknik kayıtlar", async () => {
+    const reportRow = entry(9, {
+      action: "report.generated",
+      group: "system",
+      text: "Günlük rapor oluşturuldu",
+      level: "info",
+      routine: true,
+      actor: { type: "system", label: "Sistem" },
+    });
+    const requests = mockApi(
+      routes({
+        [`GET ${ACTIVITY_PATH}`]: () => {
+          const last = requests.at(-1)!;
+          const showRoutine = last.search.includes("include_routine=true");
+          const onlySystem = last.search.includes("type=system");
+          const all = [entry(1), reportRow];
+          const filtered = all
+            .filter((item) => !onlySystem || item.group === "system")
+            .filter((item) => showRoutine || !item.routine);
+          return json(page(filtered));
+        },
+      }),
+    );
+    renderApp(`/w/${WS_GOLKENT}/more/activity`);
+    expect(await screen.findByText("Yanıt gönderildi")).toBeInTheDocument();
+    expect(screen.queryByText("Günlük rapor oluşturuldu")).toBeNull();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Sistem" }));
+    expect(await screen.findByText("Günlük rapor oluşturuldu")).toBeInTheDocument();
+  });
+
   it("folds repeated entries into one group that opens to every individual entry", async () => {
     const alerts = Array.from({ length: 5 }, (_, i) =>
       entry(i + 1, {

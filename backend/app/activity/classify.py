@@ -113,6 +113,7 @@ RULES: dict[str, Rule] = {
     "operation.failed": Rule("failure"),
     "operation.outcome_unknown": Rule("warning"),
     "operation.reconciled": Rule("success", routine=True),
+    "report.generated": Rule(routine=True),
     "webhook.signature_invalid": Rule("warning"),
     "security.token_key_rotated": Rule("success"),
     "security.token_key_rotation_failed": Rule("failure"),

@@ -51,6 +51,17 @@ class Report:
         entry = self.metrics.get(key)
         return None if entry is None else entry.get("value")
 
+    @property
+    def is_quiet(self) -> bool:
+        """True when the day had no customer/publishing activity and nothing awaits the owner."""
+        return (
+            int(self.value("inbound_messages") or 0) == 0
+            and int(self.value("replies_sent") or 0) == 0
+            and int(self.value("content_published") or 0) == 0
+            and int(self.value("pending_approvals_now") or 0) == 0
+            and int(self.value("content_scheduled_next_24h") or 0) == 0
+        )
+
 
 def _validation(field: str, code: str) -> AppError:
     return AppError("VALIDATION_FAILED", errors=[{"field": field, "code": code, "params": {}}])
@@ -266,7 +277,7 @@ def generate_daily_report(
         is_simulated=report.has_simulated_data,
         clock=clock,
     )
-    if scheduled and notify:
+    if scheduled and notify and not report.is_quiet:
         announce_daily_report(session, clock, ctx, report)
     return report
 
@@ -279,7 +290,9 @@ def announce_daily_report(
     *,
     extra_params: dict[str, Any] | None = None,
 ) -> None:
-    """Announce a scheduled daily report to all ``reports.view`` holders."""
+    """Announce a non-quiet scheduled daily report to all ``reports.view`` holders."""
+    if report.is_quiet:
+        return
     params: dict[str, Any] = {
         "local_date": report.local_date.isoformat(),
         **_summary_counts(report),

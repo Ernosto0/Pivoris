@@ -143,10 +143,27 @@ def test_an_invalid_hour_falls_back_to_twenty(db_session: Session) -> None:
     assert report_jobs.report_hour({"daily_report_hour": 0}) == 0
 
 
-def test_the_job_stores_the_report_and_announces_it_once(
+def test_the_job_stores_the_report_and_announces_it_once_on_a_busy_day(
     db_session: Session, shared_session_factory: sessionmaker[Session]
 ) -> None:
+    from app.content.models import ContentItem
+
     workspace = _workspace(db_session)
+    author = create_user(db_session)
+    # Schedule a post within the next 24h so the day is not quiet.
+    db_session.add(
+        ContentItem(
+            workspace_id=workspace.id,
+            content_type="feed_image",
+            status="scheduled",
+            title="Kampanya",
+            scheduled_at=utc(2026, 3, 10, 19, 0),
+            created_by_user_id=author.id,
+            is_simulated=True,
+        )
+    )
+    db_session.commit()
+
     _tick(db_session, utc(2026, 3, 10, 17, 0))
     clock = FrozenClock(utc(2026, 3, 10, 17, 1))
     assert run_due_jobs(clock, session_factory=shared_session_factory) == 1
@@ -177,6 +194,23 @@ def test_the_job_stores_the_report_and_announces_it_once(
         )
         == 2
     )
+
+
+def test_a_quiet_day_stores_the_report_without_creating_a_notification(
+    db_session: Session, shared_session_factory: sessionmaker[Session]
+) -> None:
+    workspace = _workspace(db_session)
+    _tick(db_session, utc(2026, 3, 10, 17, 0))
+    clock = FrozenClock(utc(2026, 3, 10, 17, 1))
+    assert run_due_jobs(clock, session_factory=shared_session_factory) == 1
+
+    db_session.expire_all()
+    report = db_session.scalars(select(DailyReport)).one()
+    assert report.workspace_id == workspace.id and report.local_date == date(2026, 3, 10)
+    notices = db_session.scalars(
+        select(Notification).where(Notification.type == "report.daily_ready")
+    ).all()
+    assert notices == []
 
 
 def test_the_job_ignores_a_workspace_that_disappeared(

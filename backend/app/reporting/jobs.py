@@ -99,6 +99,9 @@ def generate_daily_report(job: JobContext) -> None:
         )
         session.commit()
 
+    if report.is_quiet:
+        return  # Quiet day: report is stored, skip narration and notification noise.
+
     # Narrate outside any DB transaction (no external LLM call inside a DB tx).
     evening_facts = {
         "local_date": report.local_date.isoformat(),

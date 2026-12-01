@@ -58,7 +58,7 @@ export function useActivity(ws: string, filters: ActivityFilters) {
         ...(filters.group ? { type: filters.group } : {}),
         ...(filters.outcome ? { level: OUTCOME_LEVELS[filters.outcome] } : {}),
         ...(filters.day ? { date: filters.day } : {}),
-        include_routine: filters.technical,
+        include_routine: filters.technical || filters.group === "system",
       };
   return useInfiniteQuery<ActivityPage, AppError, { pages: ActivityPage[] }, readonly unknown[], string | null>({
     queryKey: activityKey(ws, filters),

@@ -449,6 +449,10 @@ def test_level_routine_and_correlation_filters(env: Env) -> None:
     assert actions(level="success") == ["operation.succeeded", "reply.sent"]
     assert actions(level="success", include_routine="false") == ["reply.sent"]
     assert "operation.succeeded" not in actions(include_routine="false")
+    entry(env, "report.generated", T0, actor_type="system")
+    env.session.commit()
+    assert "report.generated" not in actions(include_routine="false")
+    assert "report.generated" in actions(type="system", include_routine="true")
     flow_actions = ["message.received", "operation.succeeded", "reply.sent"]
     assert actions(correlation=str(flow)) == flow_actions
     assert feed(env, level="nonsense").status_code == 422

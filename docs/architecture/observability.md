@@ -176,7 +176,7 @@ The kinds exist from P5-04. The publish executor (P5-06) produces `content.publi
 | `account.degraded` | attention | `integrations.manage` | `account:{account_id}:degraded` | `operations.health.record_transient_failure` (circuit opens) |
 | `account.recovered` | info | `integrations.manage` | `account:{account_id}:connected` | `operations.health.recover` (health check or successful half-open operation) |
 | `account.permission_missing` | attention | `integrations.manage` | `account:{account_id}:permission_missing:{capability}` | `operations.health.handle_permission_error` (send and publish) |
-| `report.daily_ready` | info | `reports.view` | `report:{local_date}` | `reporting.service.generate_daily_report` (the scheduled run only) |
+| `report.daily_ready` | info | `reports.view` | `report:{local_date}` | `reporting.service.generate_daily_report` / `reporting.jobs.generate_daily_report` (scheduled runs on non-quiet days only; skipped when `Report.is_quiet`) |
 | `report.missed_customers_ready` | info | `reports.view` | `missed-customers:{week_start}` | `reporting.missed_customers.generate_weekly_report` (the weekly job; only when a number is above zero; params `week_start`, `after_hours_dms`, `unanswered_conversations`; quiet hours apply) |
 | `member.joined` | info | owners | `member.joined:{user_id}` | `identity.invites.accept_invite` |
 | `delegation_suggestion` | info | owners (`agent.delegation.manage`; the first active owner) | `delegation_suggestion:{workspace_id}:{week}` | `agent.suggestions.generate` (weekly job, D-02). Params `{account_id, intent}` only; quiet-hours routing, never pushed |
@@ -208,7 +208,7 @@ Written in the same transaction as the change ([INV-12](../invariants.md)). `met
 
 `media.deleted` is workspace-scoped (actor `system:media_cleanup`, resource `media_asset`), written in the same transaction as the conditional transition to `deleted`. Its only metadata is `reason=retention`; it stores no filename, storage key or URL. Repeated cleanup writes no duplicate event. A failed audit rolls back the transition, and retry repairs a file already removed between transactions. Upload lifecycle events are provider-neutral.
 
-`report.generated` is written with the workspace id (resource type `daily_report`; metadata `local_date`, `scheduled`, `definitions_version`, `is_partial`), by the scheduled run and by every on-demand regeneration, so it appears in the workspace's Activity feed (group *system*).
+`report.generated` is written with the workspace id (resource type `daily_report`; metadata `local_date`, `scheduled`, `definitions_version`, `is_partial`), by the scheduled run and by every on-demand regeneration, so it is preserved in the workspace's audit history (group *system*; system-actor runs are classified `routine=True`, shown in the *Sistem* group and *Teknik kayıtlar* views rather than the default key-activity view).
 
 The **Activity** view renders entries with i18n templates (`activity.<action>` in `core/i18n/{tr,en}.json`, no parameters, so no text can leak into them), with actor labels and a simulated badge. It reads the workspace's `audit_logs` only (system-level rows have no workspace and never show).
 
