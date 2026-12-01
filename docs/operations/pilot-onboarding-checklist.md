@@ -135,7 +135,7 @@ Telegram is the recommended and primary day-one channel for instant alerts and o
 2. Under **Telegram**, tap **Telegram'a Bağla** (Link Telegram).
 3. The app generates a single-use deep link: `https://t.me/<BotUsername>?start=<token>`.
 4. The owner taps the link on their mobile device, opening the Telegram app.
-5. In Telegram, the owner taps **Start**. The bot confirms: *"Pivoris hesabınız bağlandı!"*
+5. In Telegram, the owner taps **Start**. The bot confirms: *"✅ Bağlantı kuruldu!"*
 6. The operator sends a test notification from the app to verify delivery. When an approval alert arrives, the owner taps **Onayla** (Approve) or **Reddet** (Reject) directly within Telegram.
 
 ### 4.2 First-Class Alternative: WhatsApp Owner Channel

@@ -862,7 +862,7 @@ def test_security_case_5_unlinked_user_interaction(
     )
     res_status = process_update(db_session, clock, upd_status, client=tg_client)
     assert res_status.action == "status"
-    assert "not linked" in mock_tg.calls[-1]["body"]["text"].lower()
+    assert "bağlı değil" in mock_tg.calls[-1]["body"]["text"]
 
     # 5C: Arbitrary unknown command from unlinked stranger
     upd_cmd = _make_text_update(
@@ -1140,7 +1140,7 @@ def test_security_sql_injection_attempts_in_link_code(
         )
         res = process_update(db_session, clock, upd, client=tg_client)
         assert res.action == "link_failed_LINK_CODE_INVALID"
-        assert "Invalid link code" in mock_tg.calls[-1]["body"]["text"]
+        assert "Bağlantı kodu geçersiz" in mock_tg.calls[-1]["body"]["text"]
 
     # Invariant: channel_links and users tables remain uncorrupted
     assert db_session.scalar(select(func.count(ChannelLink.id))) >= 0

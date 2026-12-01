@@ -216,7 +216,7 @@ sequenceDiagram
   - Account reauthorization warnings (`account.needs_reauth`)
   - Urgent pending approvals expiring within 2 hours.
 
-**Linking:** the user generates an 8-character one-time alphanumeric code in the web app (`Settings -> Channels / Connections`), valid for 10 minutes, and sends `/link <code>` to the bot. The adapter validates the code and creates a `channel_links` row (`migration 0038`). Unlinking is available both from the web UI and via `/unlink` in chat.
+**Linking:** the user generates an 8-character one-time alphanumeric code in the web app (`Settings -> Instagram connection -> Connect Telegram`), valid for 15 minutes. The app's deep link (`t.me/<bot>?start=<code>`) makes Telegram send `/start <code>`; typing `/link <code>` does the same. The adapter validates the code and creates a `channel_links` row (`migration 0038`). Unlinking is available both from the web UI and via `/unlink` in chat. The bot's linking replies are Turkish unless the sender's Telegram `language_code` is English; the linked and status confirmations follow the user's `ui_locale`.
 
 ### 5.1a Explicit Notification-Channel Choice and Preferences (Session 02)
 

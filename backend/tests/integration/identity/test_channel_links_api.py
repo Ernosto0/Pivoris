@@ -169,6 +169,44 @@ def test_channel_links_list_and_unlink(
     assert res_del2.json()["code"] == "CHANNEL_LINK_NOT_FOUND"
 
 
+def test_link_code_and_web_unlink_are_committed_by_the_routes(
+    client: TestClient,
+    db_session: Session,
+    clock: FrozenClock,
+) -> None:
+    """Production closes the request session without committing (get_db), so a route that
+    only flushes loses its writes. Rolling back after each request reproduces that."""
+    ws, users = workspace_with_members(db_session)
+    owner = users["owner"]
+    headers = login(client, owner)
+    db_session.commit()
+
+    res = client.post(
+        f"/api/v1/workspaces/{ws.id}/channels/link-code",
+        json={"channel": "telegram"},
+        headers=headers,
+    )
+    assert res.status_code == 200, res.text
+    db_session.rollback()
+
+    link = redeem_link_code(
+        db_session,
+        clock,
+        channel="telegram",
+        channel_user_id="tg_commit_check",
+        channel_chat_id="chat_commit_check",
+        raw_code=res.json()["code"],
+    )
+    db_session.commit()
+
+    res_del = client.delete(f"/api/v1/workspaces/{ws.id}/channels/links/{link.id}", headers=headers)
+    assert res_del.status_code == 204
+    db_session.rollback()
+
+    db_session.refresh(link)
+    assert link.status == "unlinked"
+
+
 def test_non_member_cannot_access_channel_routes(
     client: TestClient,
     db_session: Session,

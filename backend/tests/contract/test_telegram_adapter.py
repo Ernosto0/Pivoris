@@ -175,6 +175,7 @@ def _make_update(
     user_id: int = 777123,
     chat_id: int = 777123,
     username: str = "testowner",
+    language_code: str | None = "en",
 ) -> dict[str, Any]:
     return {
         "update_id": update_id,
@@ -192,6 +193,7 @@ def _make_update(
                 "first_name": "Test",
                 "last_name": "Owner",
                 "username": username,
+                "language_code": language_code,
             },
             "text": text,
         },
@@ -317,6 +319,86 @@ def test_telegram_dispatcher_start_command(
     assert "/link" in call["body"]["text"]
 
 
+def test_telegram_dispatcher_replies_in_turkish_unless_telegram_is_english(
+    db_session: Session,
+    clock: FrozenClock,
+    mock_tg: MockTelegramHandler,
+    mock_tg_client: TelegramClient,
+) -> None:
+    for update_id, language_code in ((311, "tr"), (312, None), (313, "de")):
+        process_update(
+            db_session,
+            clock,
+            _make_update(update_id=update_id, text="/start", language_code=language_code),
+            client=mock_tg_client,
+        )
+        text = mock_tg.calls[-1]["body"]["text"]
+        assert "Pivoris'e hoş geldiniz" in text
+        assert "Ayarlar → Instagram bağlantısı" in text
+        assert "/link KOD" in text
+
+    process_update(
+        db_session,
+        clock,
+        _make_update(update_id=314, text="/link BADCODE1", language_code="tr"),
+        client=mock_tg_client,
+    )
+    assert "Bağlantı kodu geçersiz" in mock_tg.calls[-1]["body"]["text"]
+
+    process_update(
+        db_session,
+        clock,
+        _make_update(update_id=315, text="merhaba", user_id=999998, language_code="tr"),
+        client=mock_tg_client,
+    )
+    assert "henüz bağlı değil" in mock_tg.calls[-1]["body"]["text"]
+
+
+def test_telegram_deep_link_start_payload_links_the_account(
+    db_session: Session,
+    clock: FrozenClock,
+    mock_tg: MockTelegramHandler,
+    mock_tg_client: TelegramClient,
+) -> None:
+    """The web app's button opens t.me/<bot>?start=<code>; Telegram sends "/start <code>"."""
+    ws, users = workspace_with_members(db_session, name="Deep Link Salon")
+    owner = users["owner"]
+    set_tenant_context(db_session, ws.id)
+    ctx = WorkspaceContext(
+        workspace_id=ws.id,
+        actor=ActorRef.user(owner.id),
+        role="owner",
+        timezone=ws.timezone,
+        locale="tr",
+        is_demo=False,
+    )
+    code, _ = ChannelLinkService.generate_link_code(db_session, clock, ctx, channel="telegram")
+
+    result = process_update(
+        db_session,
+        clock,
+        _make_update(update_id=321, text=f"/start {code}", user_id=888321),
+        client=mock_tg_client,
+    )
+
+    assert result.action == "link_success"
+    assert "Deep Link Salon" in mock_tg.calls[-1]["body"]["text"]
+    link = db_session.scalar(
+        select(ChannelLink).where(
+            ChannelLink.channel_user_id == "888321", ChannelLink.status == "active"
+        )
+    )
+    assert link is not None and link.user_id == owner.id
+
+    reused = process_update(
+        db_session,
+        clock,
+        _make_update(update_id=322, text=f"/start {code}", user_id=888321),
+        client=mock_tg_client,
+    )
+    assert reused.action == "link_failed_LINK_CODE_USED"
+
+
 def test_telegram_dispatcher_link_and_unlink_lifecycle(
     db_session: Session,
     clock: FrozenClock,
@@ -367,7 +449,7 @@ def test_telegram_dispatcher_link_and_unlink_lifecycle(
         client=mock_tg_client,
     )
     assert res_valid.action == "link_success"
-    assert "Successfully linked" in mock_tg.calls[-1]["body"]["text"]
+    assert "Bağlantı kuruldu" in mock_tg.calls[-1]["body"]["text"]
     assert "Owner Salon" in mock_tg.calls[-1]["body"]["text"]
 
     # Verify link record in DB
@@ -392,7 +474,7 @@ def test_telegram_dispatcher_link_and_unlink_lifecycle(
     assert res_status.action == "status"
     status_text = mock_tg.calls[-1]["body"]["text"]
     assert "Owner Salon" in status_text
-    assert "Active notifications:" in status_text
+    assert "Okunmamış bildirim:" in status_text
     assert "0" in status_text
 
     # 6. User sends /unlink

@@ -41,6 +41,8 @@ def generate_channel_link_code(
     if body.channel == "whatsapp" and not settings.whatsapp_configured:
         raise AppError("CONFLICT_STATE", reason="whatsapp_not_configured")
     code, expires_at = ChannelLinkService.generate_link_code(db, clock, ctx, channel=body.channel)
+    # get_db never commits; without this the bot could not find the code it is sent.
+    db.commit()
     if body.channel == "whatsapp":
         number = settings.whatsapp_display_phone_number
         return ChannelLinkCodeOut(
@@ -179,4 +181,5 @@ def unlink_channel(
 ) -> Response:
     """Unlink an active channel link."""
     ChannelLinkService.unlink_by_user(db, clock, ctx, link_id)
+    db.commit()
     return Response(status_code=204)
