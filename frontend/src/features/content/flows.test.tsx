@@ -193,6 +193,85 @@ describe("new content: ask for a draft or start blank", () => {
     expect(typeof body.client_request_id).toBe("string");
     expect(requests.some((r) => r.path.endsWith("/generate"))).toBe(false);
   });
+
+  it("typing a brief in the composer and clicking 'Taslak iste' generates in one step and opens the finished draft", async () => {
+    const ready = contentItem({
+      title: "Cumartesi pilates dersi",
+      caption: "Cumartesi sabahı deneme dersi sizi bekliyor.",
+      generation: { status: "succeeded", error_code: null },
+    });
+    const requests = mockApi(
+      routes({
+        [`POST ${LIST_URL}/generate`]: () => json(ready, 202),
+        [`GET ${ITEM_URL}`]: () => json(ready),
+      }),
+    );
+    renderApp(`/w/${WS_GOLKENT}/content`);
+    const user = userEvent.setup();
+
+    const composer = await screen.findByTestId("content-composer");
+    await user.type(within(composer).getByLabelText("Asistan ne hazırlasın?"), "Cumartesi pilates dersi");
+    await user.click(within(composer).getByRole("button", { name: "Taslak iste" }));
+
+    expect(screen.queryByRole("dialog", { name: "Yeni içerik" })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Cumartesi pilates dersi" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Açıklama")).toHaveValue("Cumartesi sabahı deneme dersi sizi bekliyor.");
+    expect(posts(requests, `${LIST_URL}/generate`)).toHaveLength(1);
+  });
+
+  it("shows an inline error and keeps the typed brief when one-step generation fails", async () => {
+    let calls = 0;
+    const queued = contentItem({ caption: null, generation: { status: "queued", error_code: null } });
+    const requests = mockApi(
+      routes({
+        [`POST ${LIST_URL}/generate`]: () => (calls++ === 0 ? problem(500, "INTERNAL_ERROR") : json(queued, 202)),
+        [`GET ${ITEM_URL}`]: () => json({ ...queued, generation: { status: "failed", error_code: "LLM_UNAVAILABLE" } }),
+      }),
+    );
+    renderApp(`/w/${WS_GOLKENT}/content`);
+    const user = userEvent.setup();
+
+    const composer = await screen.findByTestId("content-composer");
+    const input = within(composer).getByLabelText("Asistan ne hazırlasın?");
+    await user.type(input, "Hafta sonu kampanyası");
+    await user.click(within(composer).getByRole("button", { name: "Taslak iste" }));
+
+    expect(await within(composer).findByTestId("composer-generation-error")).toBeInTheDocument();
+    expect(input).toHaveValue("Hafta sonu kampanyası");
+
+    await user.click(within(composer).getByRole("button", { name: "Taslak iste" }));
+    const banner = await within(composer).findByTestId("composer-generation");
+    await waitFor(() => expect(banner).toHaveAttribute("data-generation", "failed"));
+    expect(within(banner).getByText("Taslak otomatik hazırlanamadı.")).toBeInTheDocument();
+
+    const ids = posts(requests, `${LIST_URL}/generate`).map((r) => (r.body as { client_request_id: string }).client_request_id);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+  });
+});
+
+describe("pre-publish check before opening the schedule sheet", () => {
+  it("blocks opening ScheduleSheet on an image-less draft and offers fix actions inline", async () => {
+    mockApi(
+      routes({
+        [`GET ${ITEM_URL}`]: () => json(contentItem({ media_asset_id: null, caption: "Aylık üyelik şimdi çok uygun!" })),
+      }),
+    );
+    renderApp(ITEM_PAGE);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Zamanla" }));
+    expect(screen.queryByRole("dialog", { name: "Zamanla" })).toBeNull();
+
+    const problems = await screen.findByTestId("schedule-prepublish-problems");
+    expect(problems).toHaveTextContent("Bir görsel ekleyin.");
+    expect(within(problems).getByRole("button", { name: "Görsel seç" })).toBeInTheDocument();
+    const fromTemplate = within(problems).getByRole("button", { name: "Şablondan görsel oluştur" });
+    expect(fromTemplate).toBeInTheDocument();
+
+    await user.click(fromTemplate);
+    expect(await screen.findByRole("dialog", { name: "Şablondan görsel" })).toBeInTheDocument();
+  });
 });
 
 describe("schedule sheet: who can publish now", () => {

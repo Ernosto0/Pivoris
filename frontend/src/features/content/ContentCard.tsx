@@ -8,6 +8,7 @@ import { useCurrentWorkspace } from "@/features/workspaces/context";
 import { friendlyMoment } from "./agenda";
 import { ContentMedia } from "./ContentMedia";
 import { isGenerating } from "./hooks";
+import { needsMedia } from "./prepublish";
 import { problemReason, textPreview } from "./presentation";
 import { contentBadge } from "./status";
 
@@ -56,6 +57,7 @@ export function ContentCard({ item, showAccount }: { item: ContentItem; showAcco
   const text = textPreview(item);
   const reason = problemReason(item, t);
   const generating = isGenerating(item);
+  const missingMedia = needsMedia(item);
   const aiDraft = item.generation?.status === "succeeded";
   const WhenIcon = when?.icon;
 
@@ -114,7 +116,18 @@ export function ContentCard({ item, showAccount }: { item: ContentItem; showAcco
         </div>
 
         <div className="mt-auto flex min-w-0 flex-col gap-1.5 pt-1">
-          <StatusBadge compact status={badge.status} params={badge.params} simulated={item.is_simulated} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge compact status={badge.status} params={badge.params} simulated={item.is_simulated} />
+            {missingMedia ? (
+              <span
+                data-testid="card-media-required"
+                className="inline-flex items-center gap-1 rounded-full border border-attention/40 bg-attention-subtle px-2 py-0.5 text-xs font-semibold text-attention"
+              >
+                <AlertIcon aria-hidden="true" className="text-xs" />
+                <span>{t(item.content_type === "reel" ? "content.incomplete.videoRequired" : "content.incomplete.mediaRequired")}</span>
+              </span>
+            ) : null}
+          </div>
           {when && WhenIcon ? (
             <p className="flex min-w-0 items-start gap-1.5 text-xs leading-5 text-secondary">
               <WhenIcon aria-hidden="true" className="mt-1 shrink-0 opacity-70" />

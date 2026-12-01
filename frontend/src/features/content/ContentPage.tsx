@@ -1,6 +1,6 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import type { ContentTab, ContentType } from "@/api/types";
 import { PageHeader } from "@/components/Layout";
 import { CalendarIcon, ImageIcon } from "@/components/icons";
@@ -8,7 +8,7 @@ import { useCurrentWorkspace } from "@/features/workspaces/context";
 import { AgendaView } from "./AgendaView";
 import { ContentComposer } from "./ContentComposer";
 import { GenerateSheet, type NewContentMode } from "./GenerateSheet";
-import { LIST_LIMIT, useAllContentTabs } from "./hooks";
+import { LIST_LIMIT, isGenerating, useAllContentTabs, useContentItem, useGenerateContent } from "./hooks";
 import { LibraryView, type TabList } from "./LibraryView";
 import { TemplateImageSheet, type CardFormat } from "./TemplateImageSheet";
 import { tabItems } from "./presentation";
@@ -19,6 +19,7 @@ type Sheet = { mode: NewContentMode; type: ContentType; objective?: string };
 
 const VIEWS: readonly View[] = ["library", "agenda"];
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+const SLOW_AFTER_MS = 30_000;
 
 /**
  * Content (ui-spec R08): start a post or story, then see everything by what needs doing (the
@@ -28,6 +29,7 @@ const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 export function ContentPage() {
   const { t } = useTranslation();
   const { workspace } = useCurrentWorkspace();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
 
   const view: View = params.get("view") === "agenda" ? "agenda" : "library";
@@ -63,7 +65,29 @@ export function ContentPage() {
     }),
   ) as Record<ContentTab, TabList>;
 
-  // One sheet for every way in: the composer, its blank-draft action and the empty states.
+  // One-step generation from the inline composer, plus the sheet for empty/blank/optional-note entry points.
+  const generate = useGenerateContent(workspace.id);
+  const [generatedId, setGeneratedId] = useState<string | null>(null);
+  const generatedQuery = useContentItem(workspace.id, generatedId ?? "", generatedId !== null);
+  const generatedItem = generatedQuery.data ?? null;
+  const generatingInline = Boolean(generatedItem && isGenerating(generatedItem));
+  const [slowGeneration, setSlowGeneration] = useState(false);
+
+  useEffect(() => {
+    if (!generatingInline || !generatedItem) return;
+    const waited = Date.now() - new Date(generatedItem.created_at).getTime();
+    const timer = window.setTimeout(() => setSlowGeneration(true), Math.max(0, SLOW_AFTER_MS - waited));
+    return () => window.clearTimeout(timer);
+  }, [generatingInline, generatedItem]);
+
+  useEffect(() => {
+    if (generatedId && generatedItem?.generation?.status === "succeeded") {
+      navigate(`/w/${workspace.id}/content/${generatedId}`);
+    }
+  }, [generatedId, generatedItem?.generation?.status, navigate, workspace.id]);
+
+  const openDraft = (id: string) => navigate(`/w/${workspace.id}/content/${id}`);
+
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [templateFormat, setTemplateFormat] = useState<CardFormat | null>(null);
   const composerInput = useRef<HTMLInputElement>(null);
@@ -85,6 +109,27 @@ export function ContentPage() {
       <ContentComposer
         inputRef={composerInput}
         onStart={(mode, type, objective) => setSheet({ mode, type, objective })}
+        onGenerate={async (type, objective) => {
+          setGeneratedId(null);
+          setSlowGeneration(false);
+          try {
+            const item = await generate.mutateAsync({ content_type: type, objective, notes: null });
+            setGeneratedId(item.id);
+            if (item.generation?.status === "succeeded") {
+              openDraft(item.id);
+            }
+            return true;
+          } catch {
+            return false;
+          }
+        }}
+        generation={{
+          pending: generate.isPending,
+          error: generate.error,
+          item: generatedItem,
+          slow: slowGeneration,
+          onOpen: openDraft,
+        }}
         onTemplate={(type) => setTemplateFormat(type === "story_image" ? "story" : "feed")}
       />
 

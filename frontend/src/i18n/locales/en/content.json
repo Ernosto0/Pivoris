@@ -46,6 +46,10 @@
       "imageFailed": "Image unavailable",
       "rejectedNote": "Note: {{note}}"
     },
+    "incomplete": {
+      "mediaRequired": "Image needed",
+      "videoRequired": "Video needed"
+    },
     "back": "Content",
     "notFound": "This content could not be found.",
     "generation": {
@@ -405,7 +409,8 @@
       "typeLabel": "Format",
       "hint": "Prices, hours and similar details come only from your verified information.",
       "account": "Publishing account: {{account}}",
-      "noAccount": "No Instagram account is connected yet; you can still prepare drafts."
+      "noAccount": "No Instagram account is connected yet; you can still prepare drafts.",
+      "addNote": "Add note"
     },
     "tiles": {
       "draftsPending": "Awaiting approval: {{count}}",

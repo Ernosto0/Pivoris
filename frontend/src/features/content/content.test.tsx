@@ -680,4 +680,39 @@ describe("media upload", () => {
     expect(screen.queryByText("Görsel gösterilemedi.")).not.toBeInTheDocument();
     expect(requests.some((r) => r.path === `${BASE}/media/${MEDIA_ID}/content`)).toBe(false);
   });
+
+  it("marks image-less drafts as 'Görsel gerekli' in the list and detail, and clears it when media exists", async () => {
+    mockApi(
+      routes({
+        [`GET ${LIST_URL}`]: () =>
+          page([
+            contentItem({ id: "no-img", title: "Eksik taslak", status: "draft", media_asset_id: null }),
+            contentItem({ id: "with-img", title: "Tam taslak", status: "draft", media_asset_id: MEDIA_ID }),
+            contentItem({
+              id: "gen-img",
+              title: "Üretilen taslak",
+              status: "draft",
+              media_asset_id: null,
+              generation: { status: "running", error_code: null },
+            }),
+          ]),
+        [`GET ${BASE}/media/${MEDIA_ID}`]: () => json(mediaAsset()),
+        [`GET ${BASE}/media/${MEDIA_ID}/content`]: () =>
+          new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { headers: { "content-type": "image/jpeg" } }),
+        [`GET ${BASE}/content-items/no-img`]: () =>
+          json(contentItem({ id: "no-img", title: "Eksik taslak", status: "draft", media_asset_id: null })),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(`/w/${WS_GOLKENT}/content`);
+
+    await screen.findByText("Eksik taslak");
+    const cards = screen.getAllByTestId("content-card");
+    expect(within(cards[0]!).getByTestId("card-media-required")).toHaveTextContent("Görsel gerekli");
+    expect(within(cards[1]!).queryByTestId("card-media-required")).toBeNull();
+    expect(within(cards[2]!).queryByTestId("card-media-required")).toBeNull();
+
+    await user.click(cards[0]!);
+    expect(await screen.findByTestId("detail-media-required")).toHaveTextContent("Görsel gerekli");
+  });
 });

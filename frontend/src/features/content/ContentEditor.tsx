@@ -184,6 +184,12 @@ function ReadOnlyText({ item }: { item: ContentItem }) {
   );
 }
 
+export interface ContentEditorActionsContext {
+  dirty: boolean;
+  chooseMedia: () => void;
+  openTemplate: (() => void) | null;
+}
+
 /**
  * Edit a draft: caption (feed) or overlay suggestions (story), the image, the notes. Saves only
  * the fields that changed, always with the version the user was looking at (`expected_version`).
@@ -197,14 +203,14 @@ export function ContentEditor({
   account,
 }: {
   item: ContentItem;
-  actions?: (dirty: boolean) => ReactNode;
+  actions?: (context: ContentEditorActionsContext) => ReactNode;
   account?: string;
   /** Told whenever there are unsaved changes (the page holds back "schedule" until they are saved). */
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useTranslation();
   const { workspace } = useCurrentWorkspace();
-  const ids = { caption: useId(), counter: useId(), notes: useId() };
+  const ids = { caption: useId(), counter: useId(), notes: useId(), form: useId(), mediaInput: useId() };
   const patch = usePatchContent(workspace.id, item.id);
   const validate = useValidateContent(workspace.id, item.id);
   const [panel, setPanel] = useState("edit");
@@ -294,12 +300,25 @@ export function ContentEditor({
   const mediaWarnings = (checks?.warnings ?? []).filter((w) => w.field === "media_asset_id");
   const issues = item.validation.issues;
   const busy = patch.isPending || carouselBusy;
+  const canTemplate = item.content_type === "feed_image" || item.content_type === "story_image";
+  const chooseMedia = () => {
+    setPanel("edit");
+    window.setTimeout(() => {
+      const byId = document.getElementById(ids.mediaInput) as HTMLInputElement | null;
+      const fallback = document.getElementById(ids.form)?.querySelector<HTMLInputElement>('input[type="file"]') ?? null;
+      const input = byId ?? fallback;
+      input?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      input?.focus();
+      input?.click();
+    }, 0);
+  };
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
     <div role="group" aria-label={t("core.preview")} className="flex gap-2 min-[1200px]:hidden">{["edit", "preview"].map(name => <Button key={name} variant={panel === name ? "primary" : "secondary"} aria-pressed={panel === name} onClick={() => setPanel(name)}>{t(`core.${name}`)}</Button>)}</div>
     <div className="grid min-w-0 items-start gap-6 min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
     <form
+      id={ids.form}
       className={`min-w-0 flex-col gap-6 rounded-panel border border-border bg-surface p-4 sm:p-6 ${panel === "edit" ? "flex" : "hidden min-[1200px]:flex"}`}
       onSubmit={(event) => {
         event.preventDefault();
@@ -326,6 +345,7 @@ export function ContentEditor({
         onUploaded={(asset) => attachMedia(asset.id)}
         warnings={mediaWarnings}
         disabled={busy}
+        inputId={ids.mediaInput}
       />
       <div>
         <Button variant="secondary" disabled={busy} onClick={() => setTemplateOpen(true)} className="shadow-xs">
@@ -448,7 +468,11 @@ export function ContentEditor({
         <Button variant="secondary" disabled={busy || validate.isPending || anyDirty} onClick={runCheck} className="shadow-xs">
           {validate.isPending ? t("content.editor.checking") : t("content.editor.check")}
         </Button>
-        {actions?.(anyDirty || busy)}
+        {actions?.({
+          dirty: anyDirty || busy,
+          chooseMedia,
+          openTemplate: canTemplate ? () => setTemplateOpen(true) : null,
+        })}
         {anyDirty ? (
           <span className="text-sm font-medium text-secondary">{t("content.editor.unsaved")}</span>
         ) : saved ? (

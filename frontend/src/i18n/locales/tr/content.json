@@ -46,6 +46,10 @@
       "imageFailed": "Görsel gösterilemedi",
       "rejectedNote": "Not: {{note}}"
     },
+    "incomplete": {
+      "mediaRequired": "Görsel gerekli",
+      "videoRequired": "Video gerekli"
+    },
     "back": "İçerik",
     "notFound": "Bu içerik bulunamadı.",
     "generation": {
@@ -405,7 +409,8 @@
       "typeLabel": "Biçim",
       "hint": "Fiyat ve saat gibi bilgiler yalnızca doğrulanmış bilgilerinizden alınır.",
       "account": "Yayın hesabı: {{account}}",
-      "noAccount": "Henüz bağlı Instagram hesabı yok; yine de taslak hazırlayabilirsiniz."
+      "noAccount": "Henüz bağlı Instagram hesabı yok; yine de taslak hazırlayabilirsiniz.",
+      "addNote": "Not ekle"
     },
     "tiles": {
       "draftsPending": "Onay bekleyen: {{count}}",

@@ -152,8 +152,22 @@ describe("content library filters", () => {
 });
 
 describe("content composer", () => {
-  it("opens the draft sheet with the brief and format filled in, and generates nothing until it is sent", async () => {
-    const requests = mockApi(routes({}));
+  it("starts generation in one step when a brief is typed, and keeps 'Not ekle' for the sheet", async () => {
+    const queued = contentItem({
+      title: "Cumartesi deneme dersi",
+      content_type: "story_image",
+      caption: null,
+      generation: { status: "queued", error_code: null },
+    });
+    const requests = mockApi(
+      routes(
+        {},
+        {
+          [`POST ${LIST_URL}/generate`]: () => json(queued, 202),
+          [`GET ${LIST_URL}/${queued.id}`]: () => json({ ...queued, generation: { status: "running", error_code: null } }),
+        },
+      ),
+    );
     renderApp(`/w/${WS_GOLKENT}/content`);
     const user = userEvent.setup();
 
@@ -162,6 +176,28 @@ describe("content composer", () => {
     await user.type(within(composer).getByLabelText("Asistan ne hazırlasın?"), "Cumartesi deneme dersi");
     await user.click(within(composer).getByLabelText("Story"));
     await user.click(within(composer).getByRole("button", { name: "Taslak iste" }));
+
+    expect(screen.queryByRole("dialog", { name: "Yeni içerik" })).toBeNull();
+    const banner = await within(composer).findByTestId("composer-generation");
+    expect(banner).toHaveTextContent("Hazırlanıyor…");
+    const generated = requests.filter((r) => r.method === "POST" && r.path === `${LIST_URL}/generate`);
+    expect(generated).toHaveLength(1);
+    expect(generated[0]!.body).toMatchObject({
+      content_type: "story_image",
+      objective: "Cumartesi deneme dersi",
+      notes: null,
+    });
+  });
+
+  it("opens the draft sheet with the brief and format filled in when 'Not ekle' is clicked", async () => {
+    const requests = mockApi(routes({}));
+    renderApp(`/w/${WS_GOLKENT}/content`);
+    const user = userEvent.setup();
+
+    const composer = await screen.findByTestId("content-composer");
+    await user.type(within(composer).getByLabelText("Asistan ne hazırlasın?"), "Cumartesi deneme dersi");
+    await user.click(within(composer).getByLabelText("Story"));
+    await user.click(within(composer).getByRole("button", { name: "Not ekle" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Yeni içerik" });
     expect(within(dialog).getByLabelText("Ne paylaşmak istiyorsunuz?")).toHaveValue("Cumartesi deneme dersi");

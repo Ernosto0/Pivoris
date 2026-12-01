@@ -74,6 +74,7 @@ interface MediaUploadProps {
   /** Warnings about the image (for instance a story that is not 9:16). */
   warnings?: ContentCheckItem[];
   disabled?: boolean;
+  inputId?: string;
 }
 
 /** Pick or take a photo, send it, and see it back. The preview is fetched with the session (never a public URL). */
@@ -85,9 +86,11 @@ export function MediaUpload({
   onUploaded,
   warnings = [],
   disabled = false,
+  inputId: externalInputId,
 }: MediaUploadProps) {
   const { t } = useTranslation();
-  const inputId = useId();
+  const generatedInputId = useId();
+  const inputId = externalInputId ?? generatedInputId;
   const upload = useUploadMedia(workspaceId);
   const preview = useMediaPreview(workspaceId, deleted ? null : mediaId);
   const [asset, setAsset] = useState<MediaAsset | null>(null);
