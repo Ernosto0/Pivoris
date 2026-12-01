@@ -72,14 +72,14 @@ export function ContentComposer({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <fieldset className="flex shrink-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <fieldset className="flex max-w-full min-w-0">
             <legend className="sr-only">{t("content.composer.typeLabel")}</legend>
-            <div className="inline-flex rounded-xl bg-surface/70 p-1 ring-1 ring-border/70">
+            <div className="inline-flex max-w-full flex-wrap rounded-xl bg-surface/70 p-1 ring-1 ring-border/70">
               {TYPES.map((option) => (
                 <label
                   key={option}
-                  className={`relative inline-flex min-h-11 cursor-pointer md:min-h-9 items-center rounded-lg px-3 text-metadata font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus ${
+                  className={`relative inline-flex min-h-11 cursor-pointer md:min-h-9 items-center rounded-lg px-2.5 sm:px-3 text-metadata font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus ${
                     type === option ? "bg-surface text-primary shadow-xs ring-1 ring-border" : "text-secondary hover:text-primary"
                   }`}
                 >
@@ -96,17 +96,17 @@ export function ContentComposer({
               ))}
             </div>
           </fieldset>
-          <div className="flex flex-1 basis-60 flex-wrap items-center gap-2 sm:flex-none sm:basis-auto">
-            <Button disabled={type === "feed_carousel" || type === "reel"} type="submit" className="flex-1 whitespace-nowrap sm:flex-none">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-none">
+            <Button disabled={type === "feed_carousel" || type === "reel"} type="submit" className="w-full whitespace-nowrap sm:w-auto sm:flex-none">
               <SparkIcon className="text-base" />
               <span>{t("content.actions.newDraft")}</span>
             </Button>
-            <Button variant="ghost" onClick={() => onStart("blank", type)} className="flex-1 px-3 whitespace-nowrap hover:bg-surface/70 sm:flex-none">
+            <Button variant="ghost" onClick={() => onStart("blank", type)} className="flex-1 px-2.5 whitespace-nowrap hover:bg-surface/70 sm:flex-none sm:px-3">
               <PlusIcon className="text-base" />
               <span>{t("content.actions.blankDraft")}</span>
             </Button>
             {onTemplate && type !== "feed_carousel" && type !== "reel" ? (
-              <Button variant="ghost" onClick={() => onTemplate(type)} className="flex-1 px-3 whitespace-nowrap hover:bg-surface/70 sm:flex-none">
+              <Button variant="ghost" onClick={() => onTemplate(type)} className="flex-1 px-2.5 whitespace-nowrap hover:bg-surface/70 sm:flex-none sm:px-3">
                 <ImageIcon className="text-base" />
                 <span>{t("content.actions.newFromTemplate")}</span>
               </Button>
@@ -114,7 +114,7 @@ export function ContentComposer({
           </div>
         </div>
       </form>
-      <div id={ids.hint} className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-secondary">
+      <div id={ids.hint} className="mt-2.5 flex flex-col gap-1 px-1 text-xs text-secondary lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-2">
         <span>
           {t(
             type === "reel"
@@ -125,14 +125,14 @@ export function ContentComposer({
           )}
         </span>
         {account ? (
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true">·</span>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span aria-hidden="true" className="hidden lg:inline">·</span>
             <span>{t("content.composer.account", { account: `@${account.username ?? account.id}` })}</span>
             {account.is_simulated ? <SimulatedBadge compact /> : null}
           </span>
         ) : accounts.isSuccess ? (
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true">·</span>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span aria-hidden="true" className="hidden lg:inline">·</span>
             <span>{t("content.composer.noAccount")}</span>
           </span>
         ) : null}

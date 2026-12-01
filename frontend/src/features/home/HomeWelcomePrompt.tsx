@@ -43,7 +43,7 @@ export function HomeWelcomePrompt({ workspaceId }: { workspaceId: string }) {
   return (
     <div
       data-testid="home-tour-prompt"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-assistant/70 px-4 py-3 sm:px-5"
+      className="flex flex-col gap-3 rounded-2xl border border-border bg-assistant/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"
     >
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <span aria-hidden="true" className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-action ring-1 ring-border">
@@ -54,7 +54,7 @@ export function HomeWelcomePrompt({ workspaceId }: { workspaceId: string }) {
           <p className="text-metadata text-secondary">{t("tour.welcomeBody")}</p>
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-end gap-2 sm:shrink-0">
         <Button onClick={handleStart}>
           {t("tour.startTour")}
         </Button>

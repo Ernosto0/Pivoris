@@ -46,7 +46,7 @@
       "imageFailed": "Image unavailable",
       "rejectedNote": "Note: {{note}}"
     },
-    "back": "← Content",
+    "back": "Content",
     "notFound": "This content could not be found.",
     "generation": {
       "running": "Preparing…",

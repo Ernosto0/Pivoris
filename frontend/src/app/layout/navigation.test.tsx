@@ -7,7 +7,7 @@ import type { Role } from "@/api/types";
 import { ME, WS_GOLKENT, WS_HARBOR, workspace } from "@/test/fixtures";
 import { json, mockApi, problem } from "@/test/mockApi";
 import { renderApp } from "@/test/renderApp";
-import { selectedDestination, workspaceSwitchTarget } from "./navigation";
+import { selectedDestination, shellContext, workspaceSwitchTarget } from "./navigation";
 
 afterEach(() => vi.unstubAllGlobals());
 const base = `/w/${WS_GOLKENT}`;
@@ -56,6 +56,7 @@ describe("workspace navigation scope", () => {
     expect(selectedDestination("more/agent/tasks/task")).toBe("more/agent");
     expect(selectedDestination("inbox/conversation")).toBe("inbox");
     expect(selectedDestination("inbox-unknown")).toBe("more");
+    expect(shellContext("more/notifications")).toEqual({ labelKey: "more.notifications", width: "wide" });
   });
   it.each(["owner", "manager", "staff"] as Role[])("offers authorized %s destinations in More and launcher", async role => {
     mockApi(routes(role, false));

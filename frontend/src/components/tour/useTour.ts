@@ -49,6 +49,7 @@ export function useTour(tourId: TourId | null) {
     instance.current = driver({
       showProgress: true,
       allowClose: true,
+      progressText: t("tour.progress", { current: "{{current}}", total: "{{total}}" }),
       nextBtnText: t("tour.next"),
       prevBtnText: t("tour.prev"),
       doneBtnText: t("tour.done"),

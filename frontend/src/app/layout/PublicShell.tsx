@@ -23,7 +23,7 @@ export function PublicShell({ title, description, children, action, onLanguageCh
       <p className="text-metadata text-navigation-text/80 relative z-10">{t("entry.brandFooter")}</p>
     </aside>
     <main className="mx-auto flex min-h-dvh w-full min-w-0 max-w-2xl flex-col px-4 py-6 sm:px-8 lg:px-12 lg:py-10">
-      <div className="flex flex-wrap items-center justify-between gap-4"><span className="lg:hidden"><Brand label={name} className="pivoris-brand--navigation" /></span><div className="ml-auto flex flex-wrap items-center gap-2"><LanguageSwitch onChange={onLanguageChange} />{action}</div></div>
+      <div className="flex items-center justify-between gap-2 sm:gap-4"><span className="shrink-0 lg:hidden"><Brand label={name} className="pivoris-brand--navigation" /></span><div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2"><LanguageSwitch onChange={onLanguageChange} />{action}</div></div>
       <div className="my-auto flex min-w-0 flex-col gap-6 py-10 lg:py-12"><header><h1 className="type-page break-words">{title}</h1>{description ? <p className="mt-3 max-w-prose text-form text-secondary">{description}</p> : null}</header>{children}</div>
     </main>
   </div>;

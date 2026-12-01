@@ -46,7 +46,7 @@
       "imageFailed": "Görsel gösterilemedi",
       "rejectedNote": "Not: {{note}}"
     },
-    "back": "← İçerik",
+    "back": "İçerik",
     "notFound": "Bu içerik bulunamadı.",
     "generation": {
       "running": "Hazırlanıyor…",

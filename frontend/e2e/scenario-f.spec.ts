@@ -76,7 +76,7 @@ test("F6: invalid media fails at once, says why, and offers to edit and send aga
   expect(await simulatorPublished(request, env.workspaceId)).toHaveLength(SEEDED_PUBLISHED_POSTS);
 
   // The failed post is listed under Sorunlar, with its badge (the seeded failed post is left out).
-  await page.getByRole("link", { name: "← İçerik" }).click();
+  await page.getByRole("main").getByRole("link", { name: "İçerik" }).click();
   await page.getByRole("tab", { name: "Sorunlar" }).click();
   await expect(ownContentCards(page).locator("[data-status]")).toHaveAttribute(
     "data-status",
@@ -114,7 +114,7 @@ test("F7: a transient error shows when it will be tried again (Tekrar denenecek 
   await expect(page.getByText("Yayınlandı")).toHaveCount(0);
 
   // Still in the "Zamanlanan" tab, with the same time, and nothing has been published.
-  await page.getByRole("link", { name: "← İçerik" }).click();
+  await page.getByRole("main").getByRole("link", { name: "İçerik" }).click();
   await page.getByRole("tab", { name: "Zamanlanan" }).click();
   const card = page.getByTestId("content-card");
   await expect(card).toHaveCount(1);

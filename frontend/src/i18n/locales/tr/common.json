@@ -1083,7 +1083,7 @@
     "answerQuestion": "Soruyu yanıtla",
     "fixPost": "Gönderiyi düzelt",
     "reviewContent": "İçeriği incele",
-    "requestTitle": "Asistanından iste",
+    "requestTitle": "Asistanınızdan isteyin",
     "questionsHint": "Müşteri yanıtları için gereken bilgiler",
     "voice": "Üslup",
     "permissions": "Yetkiler",
@@ -1190,6 +1190,7 @@
   "tour": {
     "openGuide": "Sayfa rehberi",
     "showMeAround": "Bana göster",
+    "progress": "{{current}} / {{total}}",
     "next": "İleri",
     "prev": "Geri",
     "done": "Tamam",

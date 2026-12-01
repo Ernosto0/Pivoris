@@ -78,6 +78,7 @@ export function shellContext(path: string): { parent?: string; labelKey: string;
   else if (path.startsWith("more/agent/memory/")) labelKey = "shell.memory";
   else if (path.startsWith("more/agent/tasks/")) labelKey = "shell.task";
   else if (path === "more/automation") labelKey = "more.automation";
+  else if (path === "more/notifications") labelKey = "more.notifications";
   else if (path === "more/dev") labelKey = "more.devPanel";
   else if (path.startsWith("more/settings/")) labelKey = MORE_GROUPS.flatMap(group => group.items).find(item => item.path === path)?.labelKey ?? labelKey;
   return { parent: path !== area ? area : undefined, labelKey, width: path.startsWith("more/settings") || path === "more/automation" ? "reading" : "wide" };

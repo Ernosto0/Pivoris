@@ -1190,6 +1190,7 @@
   "tour": {
     "openGuide": "Page guide",
     "showMeAround": "Show me around",
+    "progress": "{{current}} of {{total}}",
     "next": "Next",
     "prev": "Back",
     "done": "Done",

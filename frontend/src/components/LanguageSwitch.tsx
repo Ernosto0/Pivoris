@@ -31,7 +31,7 @@ export function LanguageSwitch({ onChange }: LanguageSwitchProps) {
           aria-pressed={language === current}
           onClick={() => void choose(language)}
           className={[
-            "min-h-11 min-w-20 px-4 text-base font-medium",
+            "min-h-10 px-2.5 text-sm font-medium sm:min-h-11 sm:min-w-20 sm:px-4 sm:text-base",
             "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
             language === current ? "bg-action text-on-action" : "bg-surface text-primary hover:bg-surface-subtle",
           ].join(" ")}

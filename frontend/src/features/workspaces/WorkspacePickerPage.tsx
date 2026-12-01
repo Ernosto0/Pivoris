@@ -19,7 +19,7 @@ export function WorkspacePickerPage() {
   const memberships = me.data?.memberships ?? [];
   return <PublicShell title={t("workspaces.pickerTitle")} description={t("workspaces.pickerHint")}
     onLanguageChange={(language) => saveLocale.mutate(language)}
-    action={<Button variant="ghost" pending={logout.isPending} onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login") })}>{logout.isPending ? t("auth.signingOut") : t("auth.signOut")}</Button>}>
+    action={<Button variant="ghost" className="px-2.5 text-sm whitespace-nowrap sm:px-4 sm:text-base" pending={logout.isPending} onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login") })}>{logout.isPending ? t("auth.signingOut") : t("auth.signOut")}</Button>}>
     {saveLocale.isError ? <div className="grid gap-3"><ErrorMessage error={saveLocale.error} /><Button variant="secondary" pending={saveLocale.isPending} onClick={() => { if (saveLocale.variables) saveLocale.mutate(saveLocale.variables); }}>{t("common.retry")}</Button></div> : null}
     <p className="text-body break-all text-secondary">{me.data?.user.email}</p>
     {memberships.length === 0 ? <EmptyState title={t("workspaces.none")} description={t("entry.noMembershipHint")} icon={<HomeIcon />} /> :
