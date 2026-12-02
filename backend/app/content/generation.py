@@ -216,6 +216,17 @@ def _label(fact: UsableFact, language: str) -> str:
     return fact.label.get(language) or fact.label.get("tr") or fact.label.get("en") or fact.key
 
 
+def _fact_shape(fact: UsableFact) -> str:
+    """``sentence`` when the rendered value is already a complete sentence (never embed inside
+    another sentence); ``value`` for short values such as prices, hours, addresses and names."""
+    if fact.key.startswith("identity.") or fact.value_type not in ("text", "localized_text"):
+        return "value"
+    stripped = fact.display.strip()
+    if " " in stripped and stripped.endswith((".", "!", "?", "…")):
+        return "sentence"
+    return "value"
+
+
 def build_input(
     offered: Iterable[UsableFact],
     *,
@@ -238,6 +249,7 @@ def build_input(
                 value_type=f.value_type,
                 value_display=f.display,
                 placeholder=f.placeholder,
+                shape=_fact_shape(f),
             )
             for f in offered
         ],

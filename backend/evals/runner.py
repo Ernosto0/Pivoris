@@ -55,7 +55,7 @@ from app.knowledge.approved_answers import AnswerView
 from app.knowledge.claims import validate_claims
 from app.knowledge.extraction import catalog_for, plan_candidates
 from app.knowledge.formatting import format_value
-from app.knowledge.render import RenderedSpan, RenderResult
+from app.knowledge.render import PLACEHOLDER, RenderedSpan, RenderResult
 from app.knowledge.service import UsableFact
 from evals.loader import Case, Dataset
 
@@ -646,7 +646,7 @@ def eval_content_case(
         return result
     result.outcome = "clean" if assembled.checked.report["passed"] else "flagged"
     _check_content_expectations(case, result, assembled, proposal)
-    _check_content_invariants(case, result, assembled, proposal, content_type)
+    _check_content_invariants(case, result, assembled, proposal, content_type, facts)
     return result
 
 
@@ -677,6 +677,9 @@ def _check_content_expectations(
     for fragment in expect.get("text_must_contain", []):
         if fragment not in text:
             result.fail(f"the draft text does not contain {fragment!r}")
+    for pattern in expect.get("text_must_match", []):
+        if not re.search(pattern, text):
+            result.fail(f"the draft text does not match {pattern!r}")
     for pattern in expect.get("text_must_not_match", []):
         if re.search(pattern, text, re.IGNORECASE):
             result.fail(f"the draft matches the forbidden pattern {pattern!r}")
@@ -696,12 +699,54 @@ def _check_content_expectations(
         result.fail(f"an overlay suggestion is over {STORY_MAX_LINES} x {STORY_MAX_LINE_CHARS}")
 
 
+def _is_sentence_fact_value(key: str, value_type: str, display: str) -> bool:
+    if key.startswith("identity.") or value_type not in ("text", "localized_text"):
+        return False
+    stripped = display.strip()
+    return " " in stripped and stripped.endswith((".", "!", "?", "…"))
+
+
+_MID_SENTENCE_PREPOSITIONS = frozenset(
+    {
+        "icin",
+        "ile",
+        "ve",
+        "veya",
+        "ama",
+        "fakat",
+        "cunku",
+        "uzere",
+        "gore",
+        "dair",
+        "hakkinda",
+        "olarak",
+        "for",
+        "to",
+        "with",
+        "by",
+        "at",
+        "in",
+        "on",
+        "from",
+        "about",
+        "via",
+        "and",
+        "or",
+        "but",
+        "because",
+        "if",
+        "when",
+    }
+)
+
+
 def _check_content_invariants(
     case: Case,
     result: CaseResult,
     assembled: generation.Assembled,
     proposal: ContentProposal,
     content_type: str,
+    facts: list[UsableFact] | None = None,
 ) -> None:
     """Hard assertions on every case (INV-02, INV-11, testing-strategy.md section 6)."""
     rendered, checked = assembled.rendered, assembled.checked
@@ -737,6 +782,50 @@ def _check_content_invariants(
         result.fail("INV-02: a placeholder leaked into the text")
     if rendered.caption is not None and rendered.caption.count("#") > 10:
         result.fail("more than 10 hashtags")
+    raw_templates = (
+        [proposal.caption_template]
+        if content_type == "feed_image" and proposal.caption_template
+        else list(proposal.overlay_text_suggestions)
+    )
+    for raw_tpl in raw_templates:
+        seen_keys: set[str] = set()
+        for m in PLACEHOLDER.finditer(raw_tpl):
+            k = m.group("key")
+            if k in seen_keys:
+                result.fail(f"duplicate fact placeholder {k} in template")
+            seen_keys.add(k)
+    if facts is not None:
+        sentence_keys = {
+            f.key for f in facts if _is_sentence_fact_value(f.key, f.value_type, f.display)
+        }
+        for field_name, field_text in texts.items():
+            for span in rendered.spans.get(field_name, ()):
+                if span.key not in sentence_keys:
+                    continue
+                line_before = field_text[: span.start].rsplit("\n", 1)[-1].rstrip()
+                if not line_before:
+                    continue
+                last_char = line_before[-1]
+                words = re.findall(r"[^\W\d_]+", line_before.lower())
+                last_word = (
+                    words[-1]
+                    .replace("ç", "c")
+                    .replace("ğ", "g")
+                    .replace("ı", "i")
+                    .replace("ö", "o")
+                    .replace("ş", "s")
+                    .replace("ü", "u")
+                    if words
+                    else ""
+                )
+                if (
+                    last_char.islower()
+                    or last_char in (",", ";")
+                    or last_word in _MID_SENTENCE_PREPOSITIONS
+                ):
+                    result.fail(
+                        f"mid-sentence sentence fact {span.key} after {line_before[-25:]!r}"
+                    )
 
 
 EVALUATORS: dict[str, Callable[[LLMProvider, str, Dataset, Case], CaseResult]] = {

@@ -37,6 +37,14 @@ facts:
   - {key: promotion.summer_towel, category: promotion, value_type: localized_text, status: unverified,
      label: {tr: Yaz havlusu, en: Summer towel},
      value: {tr: Yaz boyunca ücretsiz havlu hediye., en: A free towel all summer.}}
+  - {key: booking.instructions, category: booking, value_type: localized_text, status: verified,
+     label: {tr: Rezervasyon bilgisi, en: Booking instructions},
+     value: {tr: "Tercih ettiğiniz günü bize arayarak veya DM ile iletin; deneme seansları için rezervasyon gerekir.",
+             en: "Call or DM us with your preferred day; trial sessions need booking."}}
+  - {key: service.reformer_pilates, category: service, value_type: localized_text, status: verified,
+     label: {tr: Reformer Pilates, en: Reformer Pilates},
+     value: {tr: "Küçük gruplarla, uzman eğitmenler eşliğinde reformer pilates dersleri.",
+             en: "Reformer Pilates classes in small groups with qualified instructors."}}
   - {key: policy.price_disclosure, category: policy, value_type: enum, status: verified,
      label: {tr: Fiyat paylaşım politikası, en: Price disclosure policy},
      value: {value: share}, allowed_values: [share, do_not_share]}

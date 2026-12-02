@@ -335,6 +335,7 @@ class DraftFact(BaseModel):
     value_type: str
     value_display: str
     placeholder: str
+    shape: Literal["value", "sentence"] = "value"
 
 
 class DraftApprovedAnswer(BaseModel):

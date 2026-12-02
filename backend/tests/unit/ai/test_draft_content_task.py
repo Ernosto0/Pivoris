@@ -14,13 +14,14 @@ from app.ai.tasks.draft_content import (
 from app.knowledge.render import placeholder_keys
 
 
-def fact(key: str, label: str, value_type: str = "money") -> DraftFact:
+def fact(key: str, label: str, value_type: str = "money", shape: str = "value") -> DraftFact:
     return DraftFact(
         key=key,
         label=label,
         value_type=value_type,
         value_display="x",
         placeholder="{{fact:" + key + "}}",
+        shape=shape,  # type: ignore[arg-type]
     )
 
 
@@ -28,8 +29,9 @@ FACTS = [
     fact("pricing.membership_monthly", "Aylık üyelik"),
     fact("pricing.membership_3_months", "3 aylık üyelik"),
     fact("hours.weekly", "Çalışma saatleri", "weekly_hours"),
-    fact("promotion.trial_session", "Deneme seansı", "localized_text"),
-    fact("policy.price_answer_text", "Fiyat sorusuna yanıt", "localized_text"),
+    fact("promotion.trial_session", "Deneme seansı", "localized_text", "sentence"),
+    fact("booking.instructions", "Rezervasyon bilgisi", "localized_text", "sentence"),
+    fact("policy.price_answer_text", "Fiyat sorusuna yanıt", "localized_text", "sentence"),
 ]
 
 
@@ -177,6 +179,39 @@ def test_used_keys_must_be_offered_and_a_claim_must_cite_a_used_fact() -> None:
     assert problems(cites_used) == []
     # A claim without a fact is allowed through: code flags it, a person decides.
     assert problems(valid(commercial_claims=[CommercialClaim(claim="x", fact_key=None)])) == []
+
+
+def test_duplicate_fact_placeholder_is_rejected() -> None:
+    dup = valid(
+        caption_template=(
+            "{{fact:pricing.membership_monthly}} şimdi {{fact:pricing.membership_monthly}}"
+        ),
+        used_fact_keys=["pricing.membership_monthly"],
+    )
+    assert any("more than once" in p for p in problems(dup))
+
+
+def test_mid_sentence_sentence_fact_is_rejected_and_standalone_passes() -> None:
+    embedded = valid(
+        caption_template="Rezervasyon için {{fact:booking.instructions}}",
+        used_fact_keys=["booking.instructions"],
+    )
+    assert any("must start its own sentence" in p for p in problems(embedded))
+
+    colon_embedded = valid(
+        caption_template="Detaylar için: {{fact:policy.price_answer_text}}",
+        used_fact_keys=["policy.price_answer_text"],
+    )
+    assert any("must start its own sentence" in p for p in problems(colon_embedded))
+
+    standalone = valid(
+        caption_template=(
+            "Cumartesi sabahı bekliyoruz! "
+            "{{fact:promotion.trial_session}}\n{{fact:booking.instructions}}"
+        ),
+        used_fact_keys=["promotion.trial_session", "booking.instructions"],
+    )
+    assert problems(standalone) == []
 
 
 @pytest.mark.parametrize(

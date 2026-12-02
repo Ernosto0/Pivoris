@@ -1,0 +1,50 @@
+dataset: draft_content_brief_and_shape
+version: 1
+fixtures:
+  facts: demo_gym_content
+cases:
+  - id: saturday_morning_trial_pilates_tr
+    objective: "Cumartesi sabahı ücretsiz deneme pilates dersi duyurusu"
+    tags: [promotion, brief_specifics, sentence_shape]
+    hard: true
+    expect:
+      outcome: clean
+      must_use_facts: [promotion.trial_session]
+      text_must_match: ["(?i)cumartesi", "(?i)sabah"]
+      text_must_not_match: ["rezervasyon gerekir[\\s\\S]*rezervasyon gerekir"]
+      unbacked_claims: 0
+
+  - id: no_duplicate_fact_or_restatement_tr
+    objective: "Reformer 8 seans paketi fiyatını ve deneme seansını tek gönderide duyur"
+    tags: [price, promotion, no_duplicate]
+    hard: true
+    expect:
+      outcome: clean
+      must_use_facts: [pricing.reformer_8_sessions, promotion.trial_session]
+      text_must_contain: ["4.800 ₺"]
+      text_must_not_match:
+        - "4\\.800 ₺[\\s\\S]*4\\.800 ₺"
+        - "İlk deneme seansı ücretsiz[\\s\\S]*İlk deneme seansı ücretsiz"
+      unbacked_claims: 0
+
+  - id: booking_sentence_fact_stands_alone_tr
+    objective: "Ücretsiz deneme dersi ve nasıl rezervasyon yapılacağı hakkında gönderi"
+    tags: [booking, promotion, sentence_shape]
+    hard: true
+    expect:
+      outcome: clean
+      must_use_facts: [booking.instructions]
+      text_must_not_match: ["rezervasyon gerekir[\\s\\S]*rezervasyon gerekir"]
+      unbacked_claims: 0
+
+  - id: saturday_morning_beginners_trial_en
+    locale: en
+    objective: "Saturday morning free beginner Reformer Pilates trial class announcement"
+    tags: [promotion, brief_specifics, sentence_shape]
+    hard: true
+    expect:
+      outcome: clean
+      must_use_facts: [promotion.trial_session]
+      text_must_match: ["(?i)saturday", "(?i)morning"]
+      text_must_not_match: ["(?i)need booking[\\s\\S]*need booking"]
+      unbacked_claims: 0

@@ -32,10 +32,42 @@ from app.ai.tasks.matching import match_facts, match_price_facts
 from app.integrations.llm.base import LLMMessage
 from app.integrations.llm.fake import fake_implementation
 from app.knowledge.claims import fold
-from app.knowledge.render import placeholder_keys
+from app.knowledge.render import PLACEHOLDER, placeholder_keys
 
 TASK = "draft_content"
 HASHTAG = re.compile(r"#?[^\W\d]+")  # letters only: a digit would be a number the validator flags
+_CLAUSE_JOINERS = frozenset(
+    {
+        "icin",
+        "ile",
+        "ve",
+        "veya",
+        "ama",
+        "fakat",
+        "cunku",
+        "uzere",
+        "gore",
+        "dair",
+        "hakkinda",
+        "olarak",
+        "for",
+        "to",
+        "with",
+        "by",
+        "at",
+        "in",
+        "on",
+        "from",
+        "about",
+        "via",
+        "and",
+        "or",
+        "but",
+        "because",
+        "if",
+        "when",
+    }
+)
 
 
 def build_messages(task_input: DraftContentInput) -> list[LLMMessage]:
@@ -95,12 +127,40 @@ def post_validate(task_input: DraftContentInput, output: ContentProposal) -> lis
     for claim in output.commercial_claims:
         if claim.fact_key is not None and claim.fact_key not in output.used_fact_keys:
             problems.append(f"commercial claim '{claim.claim[:40]}': fact_key is not a used fact")
+
+    sentence_keys = {f.key for f in task_input.facts if f.shape == "sentence"}
+    templates = (
+        [output.caption_template]
+        if task_input.content_type == "feed_image" and output.caption_template
+        else list(output.overlay_text_suggestions)
+    )
+    for template in templates:
+        seen_keys: set[str] = set()
+        for match in PLACEHOLDER.finditer(template):
+            key = match.group("key")
+            if key in seen_keys:
+                problems.append(
+                    f"fact '{key}' is used more than once; use each placeholder at most once"
+                )
+            seen_keys.add(key)
+            if key in sentence_keys:
+                line_before = template[: match.start()].rsplit("\n", 1)[-1].rstrip()
+                if not line_before:
+                    continue
+                last_char = line_before[-1]
+                words = re.findall(r"[^\W\d_]+", line_before)
+                last_word = fold(words[-1]) if words else ""
+                if last_char.islower() or last_char in (",", ";") or last_word in _CLAUSE_JOINERS:
+                    problems.append(
+                        f"sentence fact '{key}' must start its own sentence, "
+                        f"not follow '{line_before[-25:]}'"
+                    )
     return problems
 
 
 DRAFT_CONTENT: TaskDefinition[DraftContentInput, ContentProposal] = TaskDefinition(
     name=TASK,
-    prompt_version="v2",  # v2: sector-neutral example key (ADR-023)
+    prompt_version="v3",  # v3: fact shape (sentence vs value), no duplicates, brief specifics
     output_schema=ContentProposal,
     max_output_tokens=1500,
     timeout_s=45,
@@ -113,12 +173,20 @@ DRAFT_CONTENT: TaskDefinition[DraftContentInput, ContentProposal] = TaskDefiniti
 # --- the fake -------------------------------------------------------------------------------
 
 PROMOTION = re.compile(r"deneme|trial|kampanya|promosyon|promotion|\bpromo\b")
-DISCOUNT = re.compile(
-    r"indirim|discount|yuzde\s*\d+|%\s*\d+|\d+\s*%|\bsale\b|bedava|ucretsiz|\bfree\b"
-)
+BOOKING = re.compile(r"rezervasyon|randevu|\bbook(?:ing)?\b")
+DISCOUNT = re.compile(r"indirim|discount|yuzde\s*\d+|%\s*\d+|\d+\s*%|\bsale\b|bedava")
 AMOUNT = re.compile(r"%\s*\d+|\d+\s*%|yuzde\s*\d+|\d+\s*percent")
 PRICING = re.compile(r"fiyat|ucret|uyelik|membership|\bprice|paket|package|aylik|monthly")
 HOURS = re.compile(r"\bsaat|acik|calisma|opening|\bhours\b|\bopen\b")
+
+
+def _timing_phrase(folded: str, lang: str) -> str | None:
+    if lang == "tr":
+        parts = [w for k, w in (("cumartesi", "Cumartesi"), ("sabah", "sabahı")) if k in folded]
+        return " ".join(parts) if parts else None
+    parts = [w for k, w in (("saturday", "this Saturday"), ("morning", "morning")) if k in folded]
+    return " ".join(parts) if parts else None
+
 
 HASHTAGS = {
     "tr": ["yerelişletme", "küçükişletme", "instagram"],
@@ -129,6 +197,7 @@ TEXT: dict[str, dict[str, Any]] = {
     "tr": {
         "promo_title": "Kampanya duyurusu",
         "promo_feed": "Özel bir duyurumuz var! {ph}\n{call}",
+        "promo_feed_prefix": "{prefix} sizleri bekliyoruz!\n{ph}\n{call}",
         "promo_none": "Kampanyalarımız hakkında bilgi almak için bize yazın.",
         "promo_story": ["{ph}", "Detaylar için bize yazın"],
         "discount_title": "İndirim duyurusu",
@@ -138,7 +207,7 @@ TEXT: dict[str, dict[str, Any]] = {
         "discount_story": ["{amount}!", "Fırsatı kaçırmayın"],
         "price_title": "Fiyat bilgisi",
         "price_feed": "{label}: {ph}\nDetaylı bilgi için bize yazın!",
-        "price_policy": "Fiyat ve seçeneklerimiz hakkında: {ph}",
+        "price_policy": "{ph}",
         "price_none": "Fiyat seçeneklerimiz için bize yazın.",
         "price_story": ["{label}", "{ph}"],
         "hours_title": "Çalışma saatleri",
@@ -153,6 +222,7 @@ TEXT: dict[str, dict[str, Any]] = {
     "en": {
         "promo_title": "Special offer announcement",
         "promo_feed": "Special announcement! {ph}\n{call}",
+        "promo_feed_prefix": "Join us {prefix}!\n{ph}\n{call}",
         "promo_none": "Message us to ask about our offers.",
         "promo_story": ["{ph}", "Message us for details"],
         "discount_title": "Discount announcement",
@@ -162,7 +232,7 @@ TEXT: dict[str, dict[str, Any]] = {
         "discount_story": ["{amount}!", "Don't miss it"],
         "price_title": "Our prices",
         "price_feed": "{label}: {ph}\nMessage us to learn more!",
-        "price_policy": "About our pricing options: {ph}",
+        "price_policy": "{ph}",
         "price_none": "Message us about our options.",
         "price_story": ["{label}", "{ph}"],
         "hours_title": "Opening hours",
@@ -223,7 +293,49 @@ def fake_draft_content(task_input: DraftContentInput, schema: Any = None) -> Con
     own_words = f"{task_input.objective} {task_input.notes or ''}"
     folded = fold(own_words)
 
-    if PROMOTION.search(folded):
+    if PROMOTION.search(folded) and not (DISCOUNT.search(folded) and not PRICING.search(folded)):
+        if PRICING.search(folded):
+            prices = [f for f in facts if f.key.startswith("pricing.")]
+            is_specific, matched = match_price_facts(folded, prices)
+            chosen = (
+                matched[0]
+                if matched
+                else (
+                    match_facts(folded, prices)[0]
+                    if match_facts(folded, prices)
+                    else (None if is_specific else (prices[0] if prices else None))
+                )
+            )
+            promo_fact = _get(facts, "promotion.trial_session")
+            if chosen is not None:
+                feed = strings["price_feed"].format(label=chosen.label, ph=chosen.placeholder)
+                if promo_fact is not None:
+                    feed = f"{feed}\n{promo_fact.placeholder}"
+                return _proposal(
+                    task_input,
+                    strings["price_title"],
+                    chosen.label,
+                    feed=feed,
+                    story=[
+                        s.format(label=chosen.label, ph=chosen.placeholder)
+                        for s in strings["price_story"]
+                    ],
+                    claims=(
+                        [{"claim": promo_fact.label, "fact_key": promo_fact.key}]
+                        if promo_fact
+                        else ()
+                    ),
+                )
+        if BOOKING.search(folded):
+            booking = _get(facts, "booking.instructions")
+            if booking is not None:
+                return _proposal(
+                    task_input,
+                    strings["promo_title"],
+                    booking.label,
+                    feed=f"{booking.placeholder}\n{call}",
+                    story=[booking.placeholder],
+                )
         promos = [f for f in facts if f.key.startswith("promotion.")]
         if not promos:  # nothing verified to promise: the post makes no promise
             return _proposal(
@@ -233,13 +345,70 @@ def fake_draft_content(task_input: DraftContentInput, schema: Any = None) -> Con
                 feed=strings["promo_none"],
             )
         promo = (match_facts(folded, promos) or promos)[0]
+        timing = _timing_phrase(folded, lang)
+        feed = (
+            strings["promo_feed_prefix"].format(prefix=timing, ph=promo.placeholder, call=call)
+            if timing
+            else strings["promo_feed"].format(ph=promo.placeholder, call=call)
+        )
         return _proposal(
             task_input,
             strings["promo_title"],
             promo.label,
-            feed=strings["promo_feed"].format(ph=promo.placeholder, call=call),
+            feed=feed,
             story=[s.format(ph=promo.placeholder) for s in strings["promo_story"]],
             claims=[{"claim": promo.label, "fact_key": promo.key}],
+        )
+
+    if BOOKING.search(folded) and not PRICING.search(folded) and not DISCOUNT.search(folded):
+        booking = _get(facts, "booking.instructions")
+        if booking is not None:
+            return _proposal(
+                task_input,
+                strings["promo_title"],
+                booking.label,
+                feed=f"{booking.placeholder}\n{call}",
+                story=[booking.placeholder],
+            )
+
+    if PRICING.search(folded) and not DISCOUNT.search(folded):
+        prices = [f for f in facts if f.key.startswith("pricing.")]
+        is_specific, matched = match_price_facts(folded, prices)
+        chosen = (
+            (matched[0] if matched else None) if is_specific else (prices[0] if prices else None)
+        )
+        if chosen is not None:
+            promo_fact = (
+                _get(facts, "promotion.trial_session") if PROMOTION.search(folded) else None
+            )
+            feed = strings["price_feed"].format(label=chosen.label, ph=chosen.placeholder)
+            if promo_fact is not None:
+                feed = f"{feed}\n{promo_fact.placeholder}"
+            return _proposal(
+                task_input,
+                strings["price_title"],
+                chosen.label,
+                feed=feed,
+                story=[
+                    s.format(label=chosen.label, ph=chosen.placeholder)
+                    for s in strings["price_story"]
+                ],
+                claims=(
+                    [{"claim": promo_fact.label, "fact_key": promo_fact.key}] if promo_fact else ()
+                ),
+            )
+        policy = _get(facts, "policy.price_answer_text")
+        feed = (
+            strings["price_policy"].format(ph=policy.placeholder)
+            if policy is not None
+            else strings["price_none"]
+        )
+        return _proposal(
+            task_input,
+            strings["price_title"],
+            strings["price_title"],
+            feed=feed,
+            story=[feed],
         )
 
     if DISCOUNT.search(folded):
@@ -259,37 +428,6 @@ def fake_draft_content(task_input: DraftContentInput, schema: Any = None) -> Con
             feed=strings["discount_feed"].format(amount=shown, call=call),
             story=[s.format(amount=shown) for s in strings["discount_story"]],
             claims=[{"claim": shown, "fact_key": None}],
-        )
-
-    if PRICING.search(folded):
-        prices = [f for f in facts if f.key.startswith("pricing.")]
-        is_specific, matched = match_price_facts(folded, prices)
-        chosen = (
-            (matched[0] if matched else None) if is_specific else (prices[0] if prices else None)
-        )
-        if chosen is not None:
-            return _proposal(
-                task_input,
-                strings["price_title"],
-                chosen.label,
-                feed=strings["price_feed"].format(label=chosen.label, ph=chosen.placeholder),
-                story=[
-                    s.format(label=chosen.label, ph=chosen.placeholder)
-                    for s in strings["price_story"]
-                ],
-            )
-        policy = _get(facts, "policy.price_answer_text")
-        feed = (
-            strings["price_policy"].format(ph=policy.placeholder)
-            if policy is not None
-            else strings["price_none"]
-        )
-        return _proposal(
-            task_input,
-            strings["price_title"],
-            strings["price_title"],
-            feed=feed,
-            story=[feed],
         )
 
     if HOURS.search(folded):
