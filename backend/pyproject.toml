@@ -549,7 +549,6 @@ ignore_imports = [
     "app.reporting.missed_router -> app.api.deps",
     "app.reporting.leads_router -> app.api.deps",
     "app.integrations.channels.telegram.handlers -> app.reporting.service",
-    "app.integrations.channels.telegram.handlers -> app.reporting.periods",
 ]
 
 [[tool.importlinter.contracts]]
