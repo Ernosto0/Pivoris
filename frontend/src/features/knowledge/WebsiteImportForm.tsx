@@ -66,14 +66,14 @@ export function WebsiteImportForm({ workspaceId, variant = "primary", onDone }: 
     setRunId(null);
     start.mutate(url.trim());
   }}>
-    <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+    <div className="flex min-w-0 flex-col gap-3">
       <TextField label={t("knowledge.importWebsite.label")} type="url" inputMode="url" autoComplete="url" required maxLength={300}
         placeholder={t("knowledge.importWebsite.placeholder")} data-testid="website-import-url" value={url} disabled={working}
         error={urlError ? t("knowledge.importWebsite.invalidUrl") : undefined}
         onChange={(event) => { setEditedUrl(event.target.value); start.reset(); }} />
-      <div className="flex flex-col gap-2"><Button type="submit" variant={variant} pending={working} disabled={!url.trim()}
+      <div className="flex flex-col items-start gap-2"><Button type="submit" variant={variant} pending={working} disabled={!url.trim()}
         disabledReason={!url.trim() ? t("knowledge.importWebsite.required") : undefined}
-        className="w-full sm:w-auto" data-testid="website-import-submit">{t("knowledge.importWebsite.button")}</Button></div>
+        className="w-full max-w-full sm:w-auto" data-testid="website-import-submit">{t("knowledge.importWebsite.button")}</Button></div>
     </div>
     <p className="text-metadata text-secondary">{t("knowledge.importWebsite.privacy")}</p>
     {working ? <p role="status" className="flex items-center gap-2 text-sm text-secondary"><SpinnerIcon className="shrink-0 motion-safe:animate-spin" />{t("knowledge.importWebsite.working")}</p> : null}
