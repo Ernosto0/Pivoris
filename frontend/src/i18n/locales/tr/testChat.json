@@ -10,8 +10,8 @@
     "intro": "Bir müşteri gibi yazın. Asistanınızın vereceği yanıtı, hangi bilgileri kullandığını ve sonrasında ne olacağını görürsünüz.",
     "simulatedNote": "Yalnızca deneme: burada yazılanlar kimseye gönderilmez, Instagram’a ulaşmaz ve raporlarınıza sayılmaz.",
     "controller": {
-      "agent": "Hesap Ajanı",
-      "legacy": "Standart Asistan"
+      "agent": "Hesap Asistanı",
+      "legacy": "Konu Bazlı Yanıtlar"
     },
     "badge": {
       "autoSend": "Otomatik Gönderim",

@@ -10,8 +10,8 @@
     "intro": "Write the way a customer would. You will see the reply your assistant would give, which facts it used and what would happen next.",
     "simulatedNote": "Practice only: nothing here is sent to anyone, reaches Instagram or counts in your reports.",
     "controller": {
-      "agent": "Account Agent",
-      "legacy": "Standard Assistant"
+      "agent": "Account Assistant",
+      "legacy": "Topic-Based Replies"
     },
     "badge": {
       "autoSend": "Auto-Send",

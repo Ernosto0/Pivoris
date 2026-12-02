@@ -128,9 +128,10 @@
       "confirmPause": "Pause assistant? Incoming messages won't be replied to automatically.",
       "confirmResume": "Resume assistant?",
       "inactive": "Inactive",
+      "rulesOnly": "Topic-based replies",
       "mode": {
         "agent": "Account assistant",
-        "legacy": "Previous automation"
+        "legacy": "Topic-based replies"
       }
     },
     "upNext": {
@@ -290,7 +291,7 @@
     "followUp": {
       "ownerOnly": "Only the owner can change follow-up settings.",
       "title": "Customer follow-up",
-      "description": "After a price or booking answer, prepare at most one follow-up per conversation, only inside the 24-hour window and only sent after your approval. Available for accounts using the previous topic assistant.",
+      "description": "After a price or booking answer, prepare at most one follow-up per conversation, only inside the 24-hour window and only sent after your approval. Available for accounts using topic-based replies.",
       "enabled": "Prepare a follow-up when the customer stays quiet",
       "hours": "Wait this many hours",
       "text": {

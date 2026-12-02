@@ -13,7 +13,7 @@
     "enable": "Enable account assistant",
     "pause": "Pause assistant",
     "resume": "Resume assistant",
-    "returnLegacy": "Return to previous automation",
+    "returnLegacy": "Switch to topic-based replies",
     "migrationWarning": "Changing control cancels unsubmitted work and starts a new ownership period. Existing uncertain operations continue to be reconciled. Delegation stays separate: enabling does not grant permission.",
     "confirmController": "Confirm control change",
     "ownerOnly": "Only the workspace owner can change permissions or account control.",
@@ -59,7 +59,7 @@
     "recentActions": "Recent actions",
     "outcomeHint": "Only a verified successful operation is complete. Queued and unknown outcomes are still pending.",
     "noActions": "No recorded actions yet.",
-    "legacySettings": "Previous topic automation settings",
+    "legacySettings": "Topic-based reply rules",
     "actions": {
       "dm_send": "Send direct messages",
       "comment_reply": "Reply publicly to comments",
@@ -127,7 +127,7 @@
       "owner_task": "Authenticated member requests"
     },
     "controller": {
-      "legacy": "Previous automation controls this account",
+      "legacy": "Topic-based replies control this account",
       "agent": "Account assistant controls this account"
     },
     "intro": {
@@ -144,13 +144,13 @@
         "active": "Ready for new work, within the permissions you set.",
         "paused": "Paused. No new work starts until you resume.",
         "inactive": "Not running. It starts no work on this account.",
-        "legacy": "The account assistant is not in control. Your previous automation settings apply."
+        "legacy": "Replies are prepared with topic-based rules. Enable the account assistant to manage messages, comments, and content in one place."
       },
       "state": {
         "active": "Active",
         "paused": "Paused",
         "inactive": "Inactive",
-        "legacy": "Previous automation"
+        "legacy": "Topic-based replies"
       }
     },
     "runCount": {
@@ -272,7 +272,7 @@
       "title": "Control",
       "controller": "In control",
       "connection": "Instagram connection",
-      "legacyHint": "Hands the account back to the previous topic automation. Use only if you need the earlier behaviour."
+      "legacyHint": "Switches the account back to topic-based replies. Use this if you prefer rule-based reply settings over the account assistant."
     },
     "connection": {
       "connected": "Connected",

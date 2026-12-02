@@ -13,7 +13,7 @@
     "enable": "Hesap asistanını etkinleştir",
     "pause": "Asistanı duraklat",
     "resume": "Asistanı sürdür",
-    "returnLegacy": "Önceki otomasyona dön",
+    "returnLegacy": "Konu bazlı yanıtlara dön",
     "migrationWarning": "Kontrol değişikliği gönderilmemiş işleri iptal eder ve yeni bir sahiplik dönemi başlatır. Sonucu belirsiz işlemler izlenmeye devam eder. Yetki ayrı tutulur: etkinleştirme izin vermez.",
     "confirmController": "Kontrol değişikliğini onayla",
     "ownerOnly": "İzinleri veya hesap kontrolünü yalnızca çalışma alanı sahibi değiştirebilir.",
@@ -59,7 +59,7 @@
     "recentActions": "Son işlemler",
     "outcomeHint": "Yalnızca doğrulanmış başarılı işlem tamamlanmıştır. Kuyruktaki ve belirsiz sonuçlar hâlâ beklemededir.",
     "noActions": "Henüz kaydedilmiş işlem yok.",
-    "legacySettings": "Önceki konu otomasyonu ayarları",
+    "legacySettings": "Konu bazlı yanıt kuralları",
     "actions": {
       "dm_send": "Doğrudan mesaj gönderme",
       "comment_reply": "Yorumlara herkese açık yanıt",
@@ -127,7 +127,7 @@
       "owner_task": "Oturum açmış üye istekleri"
     },
     "controller": {
-      "legacy": "Bu hesabı önceki otomasyon yönetiyor",
+      "legacy": "Bu hesabı konu bazlı yanıtlar yönetiyor",
       "agent": "Bu hesabı hesap asistanı yönetiyor"
     },
     "intro": {
@@ -144,13 +144,13 @@
         "active": "Belirlediğiniz yetkiler içinde yeni işlere hazır.",
         "paused": "Duraklatıldı. Siz sürdürene kadar yeni iş başlamaz.",
         "inactive": "Çalışmıyor. Bu hesapta hiçbir iş başlatmaz.",
-        "legacy": "Hesap asistanı kontrolde değil. Önceki otomasyon ayarlarınız geçerli."
+        "legacy": "Yanıtlar konu bazlı kurallarla hazırlanıyor. Hesap asistanını etkinleştirerek mesaj, yorum ve içerik işlerini tek yerden yönetebilirsiniz."
       },
       "state": {
         "active": "Etkin",
         "paused": "Duraklatıldı",
         "inactive": "Etkin değil",
-        "legacy": "Önceki otomasyon"
+        "legacy": "Konu bazlı yanıtlar"
       }
     },
     "runCount": {
@@ -272,7 +272,7 @@
       "title": "Kontrol",
       "controller": "Kontrol eden",
       "connection": "Instagram bağlantısı",
-      "legacyHint": "Hesabı önceki konu otomasyonuna geri verir. Yalnızca önceki davranışa ihtiyacınız varsa kullanın."
+      "legacyHint": "Hesabı konu bazlı yanıtlara döndürür. Hesap asistanı yerine kural tabanlı yanıtları kullanmak istiyorsanız seçin."
     },
     "connection": {
       "connected": "Bağlı",

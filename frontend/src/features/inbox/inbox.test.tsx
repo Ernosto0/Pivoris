@@ -712,6 +712,24 @@ describe("inbox", () => {
     expect(await screen.findAllByTestId("attention-chip")).toHaveLength(1);
   });
 
+  it("hides reply actions and shows waiting-for-customer status when the 24h window is closed", async () => {
+    const expired = detail(null);
+    expired.conversation = {
+      ...expired.conversation,
+      window_ends_at: "2020-01-01T00:00:00Z",
+      window_state: "closed",
+      human_agent_until: null,
+    };
+    mockApi(routes({ [`GET ${BASE}/conversations/${CONVERSATION_ID}`]: () => json(expired) }));
+    renderApp(`/w/${WS_GOLKENT}/inbox/${CONVERSATION_ID}`);
+
+    expect(await screen.findByTestId("window-closed-notice")).toHaveTextContent("Yanıt süresi doldu.");
+    expect(screen.getByText("Müşterinin yeniden yazması bekleniyor")).toBeInTheDocument();
+    expect(screen.queryByText("Asistan yürütüyor")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Yanıt öner" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kendi yanıtını yaz" })).toBeNull();
+  });
+
   it("warns before tab navigation discards a manual reply and preserves cancelled navigation", async () => {
     mockApi(routes({ [`GET ${BASE}/conversations/${CONVERSATION_ID}`]: () => json(detail(null)) }));
     const { router } = renderApp(`/w/${WS_GOLKENT}/inbox/${CONVERSATION_ID}?section=comments`);

@@ -145,6 +145,7 @@ function AccountAgentRow({
   const changeAgent = useChangeAgent(workspace.id, account.id);
   const [confirming, setConfirming] = useState<"pause" | "resume" | null>(null);
 
+  const isLegacy = !unavailable && !isPending && overview?.controller_mode === "legacy";
   const isPaused = !unavailable && overview?.state === "paused";
   const isActive = !unavailable && !isPending && overview?.state === "active";
   const needsReauth = account.status === "needs_reauth";
@@ -164,11 +165,13 @@ function AccountAgentRow({
       ? t("core.unavailable")
       : isPending
         ? t("common.loading")
-        : isPaused
-          ? t("home.agentStatus.paused")
-          : isActive
-            ? t("home.agentStatus.active")
-            : t("home.agentStatus.inactive");
+        : isLegacy
+          ? t("home.agentStatus.rulesOnly")
+          : isPaused
+            ? t("home.agentStatus.paused")
+            : isActive
+              ? t("home.agentStatus.active")
+              : t("home.agentStatus.inactive");
   const dot = needsReauth ? "bg-danger" : isActive ? "bg-success" : isPaused ? "bg-control" : "bg-attention";
   const pill = needsReauth
     ? "bg-danger-subtle text-danger"
@@ -189,7 +192,7 @@ function AccountAgentRow({
         </span>
         <span className={`inline-flex items-center rounded-full px-2 py-px text-[11px] font-semibold ${pill}`}>{stateLabel}</span>
         {overview?.is_simulated || account.is_simulated ? <SimulatedBadge compact /> : null}
-        {overview && KNOWN_MODES.has(overview.controller_mode) ? (
+        {overview && !isLegacy && KNOWN_MODES.has(overview.controller_mode) ? (
           <span className="text-xs text-secondary">{t(`home.agentStatus.mode.${overview.controller_mode}`)}</span>
         ) : null}
         {activeSessions > 0 ? (

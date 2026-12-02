@@ -264,7 +264,7 @@ describe("FactsUsed", () => {
     // Check header/intro controller badge
     const badges = await screen.findAllByTestId("controller-badge");
     expect(badges.length).toBeGreaterThanOrEqual(1);
-    expect(badges[0]).toHaveTextContent("Account Agent");
+    expect(badges[0]).toHaveTextContent("Account Assistant");
 
     // Check decision badge
     const decisionBadge = screen.getByTestId("decision-badge");
@@ -297,7 +297,7 @@ describe("FactsUsed", () => {
     await screen.findByRole("heading", { name: "Asistanınızı deneyin", level: 1 });
 
     const badges = await screen.findAllByTestId("controller-badge");
-    expect(badges[0]).toHaveTextContent("Standart Asistan");
+    expect(badges[0]).toHaveTextContent("Konu Bazlı Yanıtlar");
 
     const decisionBadge = screen.getByTestId("decision-badge");
     expect(decisionBadge).toHaveTextContent("Onay Bekliyor");

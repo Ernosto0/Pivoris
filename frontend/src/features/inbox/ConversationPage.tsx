@@ -292,7 +292,8 @@ export function ConversationPage() {
       : null;
   const windowState = conversation.window_state;
   const humanAgentOnly = windowState === "human_agent_only" && Boolean(conversation.human_agent_until);
-  const windowClosed = humanAgentOnly ? false : windowMinutes !== null && windowMinutes <= 0;
+  const windowClosed =
+    windowState === "closed" || (!humanAgentOnly && windowMinutes !== null && windowMinutes <= 0);
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -311,9 +312,19 @@ export function ConversationPage() {
                   {conversation.is_simulated ? <SimulatedBadge compact /> : null}
                 </div>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-metadata text-secondary">
-                  <span className={`inline-flex items-center gap-1.5 font-medium ${human ? "text-attention" : "text-action"}`}>
-                    {human ? <HandIcon aria-hidden="true" className="text-sm" /> : <SparkIcon aria-hidden="true" className="text-sm" />}
-                    {human ? t("convo.handledByYou") : t("convo.assistantHandles")}
+                  <span className={`inline-flex items-center gap-1.5 font-medium ${windowClosed ? "text-secondary" : human ? "text-attention" : "text-action"}`}>
+                    {windowClosed ? (
+                      <ClockIcon aria-hidden="true" className="text-sm" />
+                    ) : human ? (
+                      <HandIcon aria-hidden="true" className="text-sm" />
+                    ) : (
+                      <SparkIcon aria-hidden="true" className="text-sm" />
+                    )}
+                    {windowClosed
+                      ? t("convo.waitingCustomer")
+                      : human
+                        ? t("convo.handledByYou")
+                        : t("convo.assistantHandles")}
                   </span>
                   {accountName ? <span className="truncate">@{accountName}</span> : null}
                   <WindowTimer
@@ -325,10 +336,12 @@ export function ConversationPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="ghost" disabled={suggest.isPending} onClick={() => suggest.mutate()} className="text-action">
-                <SparkIcon aria-hidden="true" className="text-base" />
-                {t("convo.suggest")}
-              </Button>
+              {!windowClosed ? (
+                <Button variant="ghost" disabled={suggest.isPending} onClick={() => suggest.mutate()} className="text-action">
+                  <SparkIcon aria-hidden="true" className="text-base" />
+                  {t("convo.suggest")}
+                </Button>
+              ) : null}
               <Button variant="secondary" disabled={mode.isPending} onClick={() => mode.mutate(human ? "release" : "takeover")}>
                 {human ? <SparkIcon aria-hidden="true" className="text-base text-action" /> : <HandIcon aria-hidden="true" className="text-base" />}
                 {human ? t("convo.release") : t("convo.takeover")}
@@ -373,14 +386,16 @@ export function ConversationPage() {
             </p>
           ) : null}
           {windowClosed ? (
-            <p className="flex items-start gap-2.5 rounded-xl bg-surface-subtle px-3.5 py-2.5 text-metadata text-secondary">
+            <p
+              data-testid="window-closed-notice"
+              className="flex items-start gap-2.5 rounded-xl bg-surface-subtle px-3.5 py-2.5 text-metadata text-secondary"
+            >
               <ClockIcon aria-hidden="true" className="mt-0.5 shrink-0 text-base text-danger" />
               <span>
                 <strong className="font-semibold text-primary">{t("convo.window.closed")}.</strong> {t("convo.window.closedHint")}
               </span>
             </p>
-          ) : null}
-          {composing ? (
+          ) : composing ? (
             <ReplyComposer
               key={seed ?? "none"}
               workspaceId={workspace.id}

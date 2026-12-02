@@ -231,6 +231,7 @@
     },
     "removed": "Bu mesaj kaldırıldı.",
     "assistantHandles": "Asistan yürütüyor",
+    "waitingCustomer": "Müşterinin yeniden yazması bekleniyor",
     "recentOnly": "En son konuşmalarınız gösteriliyor.",
     "emptyFilter": "“{{filter}}” altında konuşma yok",
     "emptyFilterHint": "Şu anda bu filtreye uyan bir konuşma yok.",

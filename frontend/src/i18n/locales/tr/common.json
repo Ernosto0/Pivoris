@@ -128,9 +128,10 @@
       "confirmPause": "Asistan duraklatılsın mı? Devam ettirilene kadar mesajlar otomatik yanıtlanmaz.",
       "confirmResume": "Asistan devam ettirilsin mi?",
       "inactive": "Aktif değil",
+      "rulesOnly": "Konu bazlı yanıtlar",
       "mode": {
         "agent": "Hesap asistanı",
-        "legacy": "Önceki otomasyon"
+        "legacy": "Konu bazlı yanıtlar"
       }
     },
     "upNext": {
@@ -290,7 +291,7 @@
     "followUp": {
       "ownerOnly": "Takip mesajı ayarlarını yalnızca sahip değiştirebilir.",
       "title": "Müşteri takip mesajı",
-      "description": "Fiyat veya randevu yanıtından sonra, konuşma başına en fazla bir takip mesajı hazırlanır. Yalnızca 24 saatlik süre içinde ve sizin onayınızdan sonra gönderilir. Önceki konu asistanını kullanan hesaplarda çalışır.",
+      "description": "Fiyat veya randevu yanıtından sonra, konuşma başına en fazla bir takip mesajı hazırlanır. Yalnızca 24 saatlik süre içinde ve sizin onayınızdan sonra gönderilir. Konu bazlı yanıtları kullanan hesaplarda çalışır.",
       "enabled": "Müşteri sessiz kaldığında takip mesajı hazırla",
       "hours": "Bekleme süresi (saat)",
       "text": {

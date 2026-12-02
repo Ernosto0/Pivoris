@@ -750,6 +750,21 @@ describe("Home: production failure regressions", () => {
     if (state === "inactive") expect(within(row).queryByRole("button")).toBeNull();
   });
 
+  it("shows 'Konu bazlı yanıtlar' instead of 'Aktif değil · Önceki otomasyon' for legacy mode", async () => {
+    mockApi(
+      routes({
+        ...zeroReport(),
+        ...accounts(account),
+        [`GET ${agentUrl}`]: () => json({ ...HEALTHY_AGENT, state: "inactive", controller_mode: "legacy" }),
+      }),
+    );
+    renderApp(`/w/${WS_GOLKENT}`);
+    const row = (await screen.findAllByTestId(`agent-row-${account.id}`))[0]!;
+    await waitFor(() => expect(row).toHaveTextContent(tr.home.agentStatus.rulesOnly));
+    expect(within(row).queryByText(tr.home.agentStatus.inactive)).toBeNull();
+    expect(within(row).queryByText(/Önceki otomasyon/)).toBeNull();
+  });
+
   it("does not mark an assistant active after its overview fails", async () => {
     mockApi(routes({ ...zeroReport(), ...accounts(account), [`GET ${agentUrl}`]: () => problem(503, "INTERNAL_ERROR") }));
     renderApp(`/w/${WS_GOLKENT}`);

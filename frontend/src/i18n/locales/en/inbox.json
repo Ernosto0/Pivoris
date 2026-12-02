@@ -231,6 +231,7 @@
     },
     "removed": "This message was removed.",
     "assistantHandles": "Assistant is handling",
+    "waitingCustomer": "Waiting for customer to message again",
     "recentOnly": "Showing your most recent conversations.",
     "emptyFilter": "Nothing under “{{filter}}”",
     "emptyFilterHint": "No conversation matches this filter right now.",
