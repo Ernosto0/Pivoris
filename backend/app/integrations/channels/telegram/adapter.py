@@ -8,6 +8,7 @@ import logging
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 if TYPE_CHECKING:
     from app.owner_requests.models import OwnerQuestion
@@ -129,6 +130,48 @@ _LOCALIZED_NOTIFICATION_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         ),
     },
 }
+
+
+def app_link(workspace_id: uuid.UUID, path: str) -> str:
+    origin = get_settings().frontend_origin.rstrip("/")
+    return f"{origin}/w/{workspace_id}/{path}"
+
+
+def _notification_path(notification: Notification) -> str | None:
+    """Workspace paths mirror the notification targets in the frontend."""
+    kind = notification.type
+    params = notification.params or {}
+
+    def segment(name: str) -> str:
+        value = params.get(name)
+        return quote(value, safe="") if isinstance(value, str) else ""
+
+    if kind.startswith("quota."):
+        return "more/settings#usage"
+    if kind.startswith("billing."):
+        return "more/settings/billing"
+    if kind.startswith("owner_question."):
+        question, account = segment("question_id"), segment("account_id")
+        base = "more/agent/questions"
+        return f"{base}/{question}?account={account}" if question and account else base
+    if kind.startswith("approval."):
+        return "approvals"
+    if kind.startswith("content."):
+        content = segment("content_id")
+        return f"content/{content}" if content else "content"
+    if kind in ("reply.failed", "conversation.needs_human"):
+        conversation = segment("conversation_id")
+        return f"inbox/{conversation}" if conversation else "inbox"
+    if kind.startswith("account."):
+        return "more/settings/connections"
+    if kind == "report.missed_customers_ready":
+        week = segment("week_start")
+        base = "more/reports/missed-customers"
+        return f"{base}?week={week}" if week else base
+    if kind in ("report.daily_ready", "report.morning_briefing_ready"):
+        day = segment("local_date")
+        return f"more/reports?date={day}" if day else "more/reports"
+    return None
 
 
 def _terminal(reason: str, **metadata: Any) -> DeliveryResult:
@@ -961,8 +1004,7 @@ def _deliver_approval_notification(
     btn_reject = "❌ Reddet" if is_tr else "❌ Reject"
     btn_open = "📱 Uygulamada Aç" if is_tr else "📱 Open in App"
 
-    settings = get_settings()
-    web_url = f"{settings.frontend_origin.rstrip('/')}/approvals"
+    web_url = app_link(delivery.workspace_id, f"approvals?approval={approval.id}")
 
     reply_markup = {
         "inline_keyboard": [
@@ -1058,16 +1100,20 @@ def _deliver_owner_question_notification(
 
     lines.append("")
     hint = (
-        "💬 <i>Bu mesaja yanıt vererek (Reply) veya doğrudan yazarak cevaplayabilirsiniz.</i>"
+        "💬 Yanıtlamak için bu mesaja <b>Yanıtla (Reply)</b> yapın veya "
+        f"<code>cevap Q-{str(question.id)[:8]}: …</code> yazın."
         if is_tr
-        else "💬 <i>You can answer by replying to this message or writing directly.</i>"
+        else "💬 <b>Reply</b> to this message or type "
+        f"<code>answer Q-{str(question.id)[:8]}: …</code>."
     )
     lines.append(hint)
 
     text = "\n".join(lines)
 
-    settings = get_settings()
-    web_url = f"{settings.frontend_origin.rstrip('/')}/inbox"
+    web_url = app_link(
+        delivery.workspace_id,
+        f"more/agent/questions/{question.id}?account={question.social_account_id}",
+    )
     btn_open = "📱 Uygulamada Aç" if is_tr else "📱 Open in App"
     reply_markup = {
         "inline_keyboard": [
@@ -1117,15 +1163,7 @@ def _deliver_briefing_notification(
     else:
         text = _format_notification_text(notification, recipient.ui_locale)
 
-    settings = get_settings()
-    origin = settings.frontend_origin.rstrip("/")
-    ws_id = str(delivery.workspace_id)
-    local_date = params.get("local_date")
-    report_url = (
-        f"{origin}/w/{ws_id}/more/reports?date={local_date}"
-        if isinstance(local_date, str) and local_date
-        else f"{origin}/w/{ws_id}/more/reports"
-    )
+    report_url = app_link(delivery.workspace_id, _notification_path(notification) or "more/reports")
     buttons: list[dict[str, str]] = [
         {"text": "📊 Raporu Aç" if is_tr else "📊 Open Report", "url": report_url}
     ]
@@ -1138,7 +1176,7 @@ def _deliver_briefing_notification(
         buttons.append(
             {
                 "text": "✅ Onayları Aç" if is_tr else "✅ Open Approvals",
-                "url": f"{origin}/w/{ws_id}/approvals",
+                "url": app_link(delivery.workspace_id, "approvals"),
             }
         )
     reply_markup = {"inline_keyboard": [buttons]}
@@ -1262,13 +1300,22 @@ class TelegramChannel(OwnerChannel):
         if not chat_id:
             return _terminal("Recipient missing Telegram chat ID", send_state="not_sent")
 
+        locale = "tr" if (recipient.ui_locale or "tr").lower().startswith("tr") else "en"
         if notification.type in QUOTA_TEXT:
-            locale = "tr" if (recipient.ui_locale or "tr").lower().startswith("tr") else "en"
             title, body = QUOTA_TEXT[notification.type][locale]
             text = f"<b>{title}</b>\n\n{body}"
         else:
             text = _format_notification_text(notification, recipient.ui_locale)
 
+        path = _notification_path(notification)
+        reply_markup = None
+        if path:
+            label = "📱 Uygulamada Aç" if locale == "tr" else "📱 Open in App"
+            reply_markup = {
+                "inline_keyboard": [
+                    [{"text": label, "url": app_link(delivery.workspace_id, path)}]
+                ],
+            }
         return _send_with_ledger_fence(
             self.client,
             session,
@@ -1276,6 +1323,7 @@ class TelegramChannel(OwnerChannel):
             delivery,
             chat_id=str(chat_id),
             text=text,
+            reply_markup=reply_markup,
         )
 
     def _deliver_digest(

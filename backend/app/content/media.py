@@ -206,63 +206,81 @@ def ingest_bytes(
     name = sanitize_filename(filename)
     processed = validate_bytes(db, clock, settings, ctx, raw, name)
 
+    asset = store_image(clock, storage, ctx, processed, name, render_record=render_record)
+    try:
+        record_image_upload(db, clock, ctx, asset)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        storage.delete(asset.storage_key)
+        raise
+    return asset
+
+
+def store_image(
+    clock: Clock,
+    storage: MediaStorage,
+    ctx: WorkspaceContext,
+    processed: ProcessedImage,
+    filename: str | None,
+    *,
+    render_record: dict[str, Any] | None = None,
+) -> MediaAsset:
+    """Write validated bytes outside a transaction, then return the unsaved asset."""
     now = clock.now()
     media_id = new_id()
     key = build_key(ctx.workspace_id, media_id, now, OUTPUT_EXT)
     user_id = uuid.UUID(ctx.actor.id) if ctx.actor.type == "user" and ctx.actor.id else None
-    # The object is written before the row, so a committed asset always has its bytes. A
-    # failure after this point removes the object again.
     storage.put(key, io.BytesIO(processed.data), OUTPUT_MIME)
-    try:
-        asset = MediaAsset(
-            id=media_id,
-            workspace_id=ctx.workspace_id,
-            storage_backend=storage.backend,
-            storage_key=key,
-            original_filename=name,
-            mime_type=OUTPUT_MIME,
-            byte_size=len(processed.data),
-            width=processed.width,
-            height=processed.height,
-            sha256=processed.sha256,
-            status="ready",
-            render_record=render_record,
-            created_by_user_id=user_id,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(asset)
-        db.flush()
+    return MediaAsset(
+        id=media_id,
+        workspace_id=ctx.workspace_id,
+        storage_backend=storage.backend,
+        storage_key=key,
+        original_filename=filename,
+        mime_type=OUTPUT_MIME,
+        byte_size=len(processed.data),
+        width=processed.width,
+        height=processed.height,
+        sha256=processed.sha256,
+        status="ready",
+        render_record=render_record,
+        created_by_user_id=user_id,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def record_image_upload(
+    db: Session, clock: Clock, ctx: WorkspaceContext, asset: MediaAsset
+) -> None:
+    """Persist a previously stored asset and its audit evidence in the caller's transaction."""
+    db.add(asset)
+    db.flush()
+    audit.record(
+        db,
+        ctx,
+        "media.uploaded",
+        "media_asset",
+        asset.id,
+        {
+            "width": asset.width,
+            "height": asset.height,
+            "byte_size": asset.byte_size,
+            "sha256": asset.sha256,
+        },
+        clock=clock,
+    )
+    if asset.render_record is not None:
         audit.record(
             db,
             ctx,
-            "media.uploaded",
+            "media.template_rendered",
             "media_asset",
             asset.id,
-            {
-                "width": asset.width,
-                "height": asset.height,
-                "byte_size": asset.byte_size,
-                "sha256": asset.sha256,
-            },
+            {key: asset.render_record[key] for key in ("template", "format", "facts")},
             clock=clock,
         )
-        if render_record is not None:
-            audit.record(
-                db,
-                ctx,
-                "media.template_rendered",
-                "media_asset",
-                asset.id,
-                {key: render_record[key] for key in ("template", "format", "facts")},
-                clock=clock,
-            )
-        db.commit()
-    except BaseException:
-        db.rollback()
-        storage.delete(key)
-        raise
-    return asset
 
 
 def validate_bytes(

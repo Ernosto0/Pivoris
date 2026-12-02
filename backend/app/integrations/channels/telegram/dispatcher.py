@@ -8,15 +8,24 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.content.models import MediaAsset
 from app.core.clock import Clock
+from app.core.db import set_tenant_context
 from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.identity.channels import LINK_CODE_EXPIRY_MINUTES, ChannelLinkService
 from app.identity.models import ChannelLink, User, Workspace
 from app.integrations.channels.telegram.client import TelegramClient
 from app.integrations.channels.telegram.models import TelegramUpdate
+from app.integrations.channels.telegram.photo_download import (
+    PhotoData,
+    PhotoDownloadRequired,
+    StoredPhoto,
+    prepare_photo,
+)
 from app.integrations.channels.telegram.webhook_format import (
     TelegramMessage,
     Update,
@@ -65,16 +74,15 @@ class _DeferredTelegramClient:
     def edit_message_reply_markup(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         return self._queue("edit_message_reply_markup", *args, **kwargs)
 
-    def get_file(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        return dict(self._inner.get_file(*args, **kwargs))
-
-    def download_file(self, *args: Any, **kwargs: Any) -> bytes:
-        return bytes(self._inner.download_file(*args, **kwargs))
-
     def flush(self) -> None:
         pending, self._pending = self._pending, []
         for method, args, kwargs in pending:
-            getattr(self._inner, method)(*args, **kwargs)
+            try:
+                getattr(self._inner, method)(*args, **kwargs)
+            except Exception as exc:
+                _log.warning(
+                    "telegram_reply_failed", method=method, exception_class=type(exc).__name__
+                )
 
 
 # Bot replies about linking. Before linking the bot only knows the Telegram app language
@@ -91,7 +99,8 @@ _TEXTS: dict[str, dict[str, str]] = {
             "<b>Burada şunları yapabilirsiniz:</b>\n"
             "• Bildirimleri ve onay isteklerini anında alın\n"
             "• İçerik ve yanıt taslaklarını inceleyip onaylayın\n"
-            "• İşletmenizin durumunu sorun\n\n"
+            "• İşletmenizin durumunu sorun\n"
+            "• Asistana görev vermek için mesajı <code>görev:</code> ile başlatın\n\n"
             "<b>Hesabınızı bağlamak için:</b>\n"
             "1. Pivoris'i açın ve <i>{path}</i> sayfasına gidin\n"
             "2. <b>Telegram'ı bağla</b> düğmesine dokunun\n"
@@ -146,7 +155,8 @@ _TEXTS: dict[str, dict[str, str]] = {
             "<b>With Pivoris you can:</b>\n"
             "• Receive instant notifications and approval requests\n"
             "• Review and approve content and reply drafts\n"
-            "• Ask about your business status\n\n"
+            "• Ask about your business status\n"
+            "• Start a message with <code>task:</code> to assign a task\n\n"
             "<b>To connect your account:</b>\n"
             "1. Open Pivoris and go to <i>{path}</i>\n"
             "2. Tap <b>Connect Telegram</b>\n"
@@ -222,6 +232,22 @@ def _parse_command(text: str) -> tuple[str, str]:
     return cmd, arg
 
 
+_ERROR_REPLIES = {
+    "FORBIDDEN": ("Bu işlem için yetkiniz yok.", "You do not have permission for this action."),
+    "NOT_FOUND": ("Bu öğe artık geçerli değil.", "This item is no longer available."),
+    "CONFLICT_STATE": ("Bu öğe artık geçerli değil.", "This item is no longer available."),
+    "VALIDATION_FAILED": (
+        "Mesajı kontrol edip tekrar deneyin.",
+        "Check your message and try again.",
+    ),
+    "RATE_LIMITED": ("Biraz bekleyip tekrar deneyin.", "Wait a moment and try again."),
+    "gave_up": (
+        "Bir sorun oluştu, işlem yapılamadı. Tekrar deneyin.",
+        "Something went wrong. Please try again.",
+    ),
+}
+
+
 def process_update(
     session: Session,
     clock: Clock,
@@ -230,28 +256,26 @@ def process_update(
     on_linked_message: LinkedMessageHook | None = None,
 ) -> ProcessResult:
     """Process one incoming Telegram update with deduplication and command routing."""
-    tg_client = client or TelegramClient()
-
     update = update_data if isinstance(update_data, Update) else Update.model_validate(update_data)
+    return _process_update(session, clock, update, client or TelegramClient(), on_linked_message)
 
+
+def _process_update(
+    session: Session,
+    clock: Clock,
+    update: Update,
+    tg_client: TelegramClient,
+    on_linked_message: LinkedMessageHook | None,
+    *,
+    photo_data: PhotoData | None = None,
+) -> ProcessResult:
     update_id = update.update_id
-
-    # 1. Deduplication against telegram_updates global table (INV-06)
-    existing = session.get(TelegramUpdate, update_id)
-    if existing is not None:
-        _log.info("duplicate_telegram_update_rejected", update_id=update_id)
-        return ProcessResult(
-            status="duplicate",
-            update_id=update_id,
-            channel_user_id=existing.channel_user_id,
-            action="duplicate",
-        )
 
     # 2. Extract sender and payload
     channel_user_id: str | None = None
     username: str | None = None
     chat_id: str | None = None
-    message: TelegramMessage | None = update.message or update.edited_message
+    message: TelegramMessage | None = update.message
 
     if message and message.from_:
         channel_user_id = str(message.from_.id)
@@ -263,24 +287,122 @@ def process_update(
         if update.callback_query.message:
             chat_id = str(update.callback_query.message.chat.id)
 
-    # Record update in global table
-    record = TelegramUpdate(
+    # A concurrent delivery waits for the initial insert or the retry's row lock.
+    update_insert = insert(TelegramUpdate).values(
         update_id=update_id,
         received_at=clock.now(),
-        status="processed",
         channel_user_id=channel_user_id,
-        error=None,
+        status="processed",
     )
-    session.add(record)
-    session.flush()
+    inserted = session.scalar(
+        update_insert.on_conflict_do_nothing().returning(TelegramUpdate.update_id)
+    )
+    record = session.get(TelegramUpdate, update_id, with_for_update=True)
+    if record is None:
+        raise RuntimeError("Telegram update ledger row is missing")
+    retry = inserted is None and record.status == "failed"
+    if inserted is None and not retry:
+        duplicate = ProcessResult(
+            status="duplicate",
+            update_id=update_id,
+            channel_user_id=record.channel_user_id,
+            action="duplicate",
+        )
+        session.commit()
+        return duplicate
 
+    record.status = "processed"
+    record.error = None
+    work = session.begin_nested()
     deferred_client = _DeferredTelegramClient(tg_client)
+    sender = (
+        message.from_ if message else update.callback_query.from_ if update.callback_query else None
+    )
+    reply_lang = _lang(sender.language_code if sender else None)
 
     def _finalize(res: ProcessResult) -> ProcessResult:
-        # Commit DB work before outbound Telegram HTTP calls (no HTTP inside open DB TX).
+        # Some media handlers roll back their own work before returning a handled result.
+        if work.is_active:
+            work.commit()
+        else:
+            session.execute(
+                update_insert.on_conflict_do_update(
+                    index_elements=[TelegramUpdate.update_id],
+                    set_={"status": "processed", "error": None},
+                    where=TelegramUpdate.status == "failed",
+                )
+            )
         session.commit()
         deferred_client.flush()
         return res
+
+    def _fail(exc: Exception) -> ProcessResult:
+        code = exc.code if isinstance(exc, AppError) else None
+        key = "VALIDATION_FAILED" if code and code.startswith("VALIDATION_") else code
+        business_error = key is not None and key in _ERROR_REPLIES
+        error = code if business_error else "gave_up" if retry else "unexpected"
+        status: Literal["processed", "failed"] = (
+            "processed" if business_error or retry else "failed"
+        )
+        stored: int | None
+        if work.is_active or session.get_nested_transaction() is work:
+            work.rollback()
+            record.status = status
+            record.error = error
+            stored = update_id
+        else:
+            # A handler that commits or rolls back its own transaction closes the
+            # savepoint. Preserve a terminal result if one is already committed.
+            session.rollback()
+            failure = (
+                update_insert.values(status=status, error=error)
+                .on_conflict_do_update(
+                    index_elements=[TelegramUpdate.update_id],
+                    set_={"status": status, "error": error},
+                    where=TelegramUpdate.status == "failed",
+                )
+                .returning(TelegramUpdate.update_id)
+            )
+            stored = session.scalar(failure)
+        session.commit()
+        if stored is None:
+            if update.callback_query:
+                fallback = _DeferredTelegramClient(tg_client)
+                fallback.answer_callback_query(update.callback_query.id)
+                fallback.flush()
+            return ProcessResult(status="processed", update_id=update_id, action="handled")
+
+        exception_class = type(exc).__name__
+        if business_error:
+            _log.info("telegram_business_error", update_id=update_id, code=code)
+        elif retry:
+            _log.error(
+                "telegram_update_gave_up", update_id=update_id, exception_class=exception_class
+            )
+        else:
+            _log.warning(
+                "telegram_update_retry", update_id=update_id, exception_class=exception_class
+            )
+
+        reply = _DeferredTelegramClient(tg_client)
+        reply_text = None
+        reply_key = key if business_error else "gave_up" if retry else None
+        if reply_key is not None:
+            reply_text = _ERROR_REPLIES[reply_key][int(reply_lang == "en")]
+        if update.callback_query:
+            reply.answer_callback_query(
+                update.callback_query.id, text=reply_text, show_alert=reply_text is not None
+            )
+        elif chat_id and reply_text:
+            reply.send_message(chat_id=chat_id, text=reply_text)
+        reply.flush()
+        return ProcessResult(
+            status=status,
+            update_id=update_id,
+            channel_user_id=channel_user_id,
+            action="handled_error" if status == "processed" else None,
+            error=error,
+        )
 
     # 3. Handle Callback Query
     if update.callback_query:
@@ -314,25 +436,11 @@ def process_update(
                     )
                 )
             except Exception as exc:
-                _log.exception("telegram_callback_processing_failed", update_id=update_id)
-                session.rollback()
-                rec = session.get(TelegramUpdate, update_id)
-                if rec is not None:
-                    rec.status = "failed"
-                    rec.error = str(exc)
-                    session.commit()
-                return ProcessResult(
-                    status="failed",
-                    update_id=update_id,
-                    channel_user_id=channel_user_id,
-                    error=str(exc),
-                )
+                return _fail(exc)
 
         session.commit()
-        try:
-            tg_client.answer_callback_query(update.callback_query.id)
-        except Exception as exc:
-            _log.warning("failed_answering_callback_query", error=str(exc))
+        deferred_client.answer_callback_query(update.callback_query.id)
+        deferred_client.flush()
         return ProcessResult(
             status="processed",
             update_id=update_id,
@@ -341,7 +449,7 @@ def process_update(
         )
 
     # 4. If no message or chat_id, mark ignored
-    if not message or not chat_id or not channel_user_id:
+    if update.edited_message is not None or not message or not chat_id or not channel_user_id:
         record.status = "ignored"
         session.commit()
         return ProcessResult(
@@ -545,6 +653,7 @@ def process_update(
 
         # Linked user non-command message: execute custom hook or Session 05 handlers
         user, workspace, link = resolved
+        reply_lang = _lang(user.ui_locale)
         action_name = "linked_message"
         if on_linked_message is not None:
             on_linked_message(
@@ -568,28 +677,74 @@ def process_update(
                 message,
                 deferred_client,  # type: ignore[arg-type]
                 update_id=update_id,
+                photo_data=photo_data,
             )
 
+        error = "FORBIDDEN" if action_name == "owner_question_forbidden" else None
+        if error:
+            record.error = error
+            _log.info("telegram_business_error", update_id=update_id, code=error)
         return _finalize(
             ProcessResult(
                 status="processed",
                 update_id=update_id,
                 channel_user_id=channel_user_id,
                 action=action_name or "linked_message",
+                error=error,
             )
         )
 
-    except Exception as exc:
-        _log.exception("telegram_update_processing_failed", update_id=update_id)
+    except PhotoDownloadRequired as request:
+        # The linked-user check is read-only. Release the provisional ledger claim before
+        # Telegram I/O. On re-entry, lock the latest ledger row and recheck the link before
+        # ingesting bytes or recording a failure. Concurrent reads cannot duplicate ingestion.
         session.rollback()
-        rec = session.get(TelegramUpdate, update_id)
-        if rec is not None:
-            rec.status = "failed"
-            rec.error = str(exc)
-            session.commit()
-        return ProcessResult(
-            status="failed",
-            update_id=update_id,
-            channel_user_id=channel_user_id,
-            error=str(exc),
+        try:
+            fetched = prepare_photo(tg_client, clock, request)
+        except Exception as exc:
+            fetched = exc
+        if not isinstance(fetched, StoredPhoto):
+            return _process_update(
+                session, clock, update, tg_client, on_linked_message, photo_data=fetched
+            )
+
+        staged_asset = fetched.asset
+        asset_id, workspace_id, key = (
+            staged_asset.id,
+            staged_asset.workspace_id,
+            staged_asset.storage_key,
         )
+        try:
+            result = _process_update(
+                session, clock, update, tg_client, on_linked_message, photo_data=fetched
+            )
+        except Exception:
+            # A database error can happen before the inner dispatcher starts, or after an
+            # uncertain commit. Delete only if a fresh read confirms no asset was recorded.
+            try:
+                session.rollback()
+                set_tenant_context(session, workspace_id)
+                persisted = session.get(MediaAsset, asset_id, populate_existing=True)
+                session.rollback()
+                if persisted is None:
+                    fetched.storage.delete(key)
+            except Exception as cleanup_error:
+                _log.warning(
+                    "telegram_photo_cleanup_failed",
+                    update_id=update_id,
+                    exception_class=type(cleanup_error).__name__,
+                )
+            raise
+        if result.action != "photo_cached":
+            # A concurrent delivery or a revoked link can make the staged bytes unnecessary.
+            try:
+                fetched.storage.delete(key)
+            except Exception as exc:
+                _log.warning(
+                    "telegram_photo_cleanup_failed",
+                    update_id=update_id,
+                    exception_class=type(exc).__name__,
+                )
+        return result
+    except Exception as exc:
+        return _fail(exc)

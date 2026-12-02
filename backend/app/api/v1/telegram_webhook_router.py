@@ -71,9 +71,9 @@ async def telegram_webhook(
     if result.status == "duplicate":
         return JSONResponse({"status": "duplicate"}, status_code=200)
 
-    if result.status == "failed":
+    if result.status == "failed" and result.error == "unexpected":
         return JSONResponse(
-            {"status": "error", "error": result.error},
+            {"status": "error"},
             status_code=500,
         )
 

@@ -386,17 +386,18 @@ def run_telegram_polling(
                 continue
 
             for raw_update in updates:
-                update_id = raw_update.get("update_id")
-                if update_id is not None:
-                    offset = update_id + 1
                 with session_factory() as session:
                     res = process_update(session, clock, raw_update, client=tg_client)
-                    session.commit()
+                    if res.status == "failed":
+                        res = process_update(session, clock, raw_update, client=tg_client)
                     print(
                         f"Processed update {res.update_id}: "
                         f"status={res.status} action={res.action}",
                         file=sys.stderr,
                     )
+                if res.status == "failed":
+                    break
+                offset = res.update_id + 1
     except KeyboardInterrupt:
         print("\nStopping Telegram polling.", file=sys.stderr)
     finally:

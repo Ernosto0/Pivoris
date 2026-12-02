@@ -155,7 +155,8 @@ class _Flow:
                     connected_at=clock.now(),
                 )
             )
-            db.commit()
+        # A webhook arrives after identity setup has committed in a separate request.
+        db.commit()
 
     def _next(self) -> int:
         self.update_id += 1
@@ -448,6 +449,72 @@ def test_replayed_button_is_refused_and_creates_nothing_more(
     assert len(f.approvals()) == 1 and len(f.items()) == 1
 
 
+def test_photo_download_failure_retries_without_an_open_transaction(
+    db_session: Session, clock: FrozenClock, monkeypatch: Any
+) -> None:
+    f = _flow(db_session, clock, "81025")
+    get_file = f.client.get_file
+    download_file = f.client.download_file
+    downloads = 0
+
+    def fetch_metadata(file_id: str) -> dict[str, Any]:
+        assert not db_session.in_transaction()
+        return get_file(file_id)
+
+    def fetch_photo(file_path: str) -> bytes:
+        nonlocal downloads
+        assert not db_session.in_transaction()
+        downloads += 1
+        if downloads == 1:
+            raise RuntimeError("photo download failed")
+        return download_file(file_path)
+
+    monkeypatch.setattr(f.client, "get_file", fetch_metadata)
+    monkeypatch.setattr(f.client, "download_file", fetch_photo)
+    result = f.photo()
+    assert result.status == "failed"
+    assert not f.tg.shown()
+    db_session.rollback()
+    monkeypatch.setattr(f, "_next", lambda: result.update_id)
+    retry = f.photo()
+    assert retry.action == "photo_cached"
+    assert f.row() is not None
+    assert f.photo().status == "duplicate"
+    assert len(f.tg.shown()) == 1
+    assert downloads == 2
+
+
+def test_concurrent_photo_delivery_discards_unused_staged_bytes(
+    db_session: Session, clock: FrozenClock, monkeypatch: Any
+) -> None:
+    from app.integrations.channels.telegram import photo_download
+
+    f = _flow(db_session, clock, "81026")
+    update_id = f.update_id + 1
+    monkeypatch.setattr(f, "_next", lambda: update_id)
+    keys: set[str] = set()
+
+    class Storage:
+        backend = "local"
+
+        def put(self, key: str, file: Any, mime: str) -> None:
+            assert not db_session.in_transaction()
+            assert file.read()
+            keys.add(key)
+            if len(keys) == 1:
+                assert f.photo().action == "photo_cached"
+
+        def delete(self, key: str) -> None:
+            assert not db_session.in_transaction()
+            keys.remove(key)
+
+    monkeypatch.setattr(photo_download, "get_media_storage", lambda *_: Storage())
+    assert f.photo().status == "duplicate"
+    assert len(keys) == 1
+    assert f.row() is not None
+    assert len(f.tg.shown()) == 1
+
+
 def test_expired_button_is_refused(db_session: Session, clock: FrozenClock) -> None:
     f = _flow(db_session, clock, "81012")
     f.photo()
@@ -676,14 +743,46 @@ def _pending_question(f: _Flow) -> Any:
     return question
 
 
-def test_a_plain_answer_still_reaches_the_pending_question_while_a_photo_waits(
+def test_chatter_does_not_answer_or_wake_pending_questions(
+    db_session: Session, clock: FrozenClock
+) -> None:
+    from app.owner_requests.models import OwnerAnswer, OwnerQuestion
+
+    f = _flow(db_session, clock, "81024")
+    question = _pending_question(f)
+    original_jobs = set(db_session.scalars(select(Job.id).where(Job.job_type == "agent_wake")))
+    for text in ("teşekkürler", "merhaba", "tamam"):
+        assert f.text(text).action == "owner_command"
+
+    # A second pending question should not turn a greeting into an ambiguity prompt.
+    other = OwnerQuestion(
+        **{
+            column.name: getattr(question, column.name)
+            for column in OwnerQuestion.__table__.columns
+            if column.name not in {"id", "continuation_key"}
+        },
+        continuation_key=question.continuation_key + "_other",
+    )
+    db_session.add(other)
+    db_session.flush()
+    assert f.text("merhaba").action == "owner_command"
+    for pending in (question, other):
+        db_session.refresh(pending)
+        assert pending.state == "pending" and pending.answer_id is None
+    assert db_session.scalar(select(OwnerAnswer.id).limit(1)) is None
+    assert set(db_session.scalars(select(Job.id).where(Job.job_type == "agent_wake"))) == (
+        original_jobs
+    )
+
+
+def test_an_explicit_answer_reaches_the_pending_question_while_a_photo_waits(
     db_session: Session, clock: FrozenClock, monkeypatch: Any
 ) -> None:
     from app.integrations.channels.telegram import handlers
 
     f = _flow(db_session, clock, "81021")
     f.photo()
-    _pending_question(f)
+    question = _pending_question(f)
     seen: list[str] = []
 
     def fake_answer(**kwargs: Any) -> str:
@@ -691,8 +790,14 @@ def test_a_plain_answer_still_reaches_the_pending_question_while_a_photo_waits(
         return "owner_question_answered"
 
     monkeypatch.setattr(handlers, "_handle_owner_question_answer", fake_answer)
-    res = f.text("Evet, yarın 14:00 müsaitiz")
-    assert res.action == "owner_question_answered" and seen == ["Evet, yarın 14:00 müsaitiz"]
+    assert f.text("teşekkürler").action == "owner_command"
+    assert f.text(f"cevap Q-{str(question.id)[:8]}:").action == "owner_question_usage"
+    assert not seen
+    answer = "Bugünkü özet saat 18:00'de hazır."
+    assert f.text(f"cevap: {answer}").action == "owner_question_answered"
+    card = f"Asistanınız Bilgi Bekliyor\nQ-{str(question.id)[:8]}"
+    assert f.text(answer, reply_to_text=card).action == "owner_question_answered"
+    assert seen == [answer, answer]
     assert f.row() is not None  # and the photo is still there
 
 
@@ -724,7 +829,9 @@ def test_an_agent_task_only_takes_the_photo_when_it_mentions_it(
     agent.controller_mode, agent.state, agent.controller_epoch = "agent", "active", 1
     db_session.commit()
     f.photo()
-    f.text("Ahmet Bey'e randevu için dönüş yap")  # an agent task that has nothing to do with it
+    assert f.text("görev:").action == "agent_task_usage"
+    assert f.text("Yaz dönemi üyelik fiyatı ne kadar").action == "owner_command"
+    assert f.text("görev: Ahmet Bey'e randevu için dönüş yap").action == "agent_task"
     assert f.row() is not None
-    f.text("bu fotoğrafla Ahmet Bey'e dönüş yap")  # one that does
+    assert f.text("görev: bu fotoğrafla Ahmet Bey'e dönüş yap").action == "agent_task"
     assert f.row() is None

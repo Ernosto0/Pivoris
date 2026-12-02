@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import contextlib
 import html
-import io
 import re
 import uuid
 from datetime import datetime, timedelta
@@ -24,7 +23,6 @@ from app.audit import service as audit
 from app.commands import service as command_service
 from app.content import media
 from app.core.clock import Clock
-from app.core.config import get_settings
 from app.core.context import ActorRef, WorkspaceContext
 from app.core.db import get_session_factory
 from app.core.errors import AppError
@@ -34,11 +32,17 @@ from app.identity.service import workspace_context
 from app.integrations.channels.telegram import photo_flow
 from app.integrations.channels.telegram.client import TelegramClient
 from app.integrations.channels.telegram.models import TelegramPendingMedia
+from app.integrations.channels.telegram.photo_download import (
+    FILENAME,
+    MAX_PHOTO_BYTES,
+    InvalidPhoto,
+    PhotoData,
+    PhotoDownloadRequired,
+)
 from app.integrations.channels.telegram.webhook_format import (
     PhotoSize,
     TelegramMessage,
 )
-from app.integrations.storage.registry import get_media_storage
 from app.owner_requests import service as owner_requests_service
 from app.owner_requests.models import OwnerQuestion
 from app.owner_requests.service import AnswerRequest
@@ -46,7 +50,6 @@ from app.reporting import service as reporting_service
 
 _log = get_logger("app.integrations.channels.telegram.handlers")
 
-MAX_PHOTO_BYTES = 20 * 1024 * 1024  # 20 MB (INV-11)
 PENDING_MEDIA_TTL = timedelta(hours=1)  # the photo buttons stay valid this long
 
 _QUESTION_REF_RE = re.compile(r"\bQ-([0-9a-f]{8})\b", re.IGNORECASE)
@@ -54,35 +57,7 @@ _QUESTION_HEADINGS = (
     "Asistanınız Bilgi Bekliyor",
     "Your Assistant Needs Information",
 )
-_EXPLICIT_COMMAND_TERMS = (
-    "fiyat",
-    "price",
-    "ücret",
-    "tarife",
-    "çalışma saat",
-    "working hours",
-    "saatleri",
-    "durdur",
-    "duraklat",
-    "pause",
-    "resume",
-    "devam et",
-    "story",
-    "gönderi",
-    "yayınla",
-    "publish",
-    "planla",
-    "schedule",
-    "onayla",
-    "reddet",
-    "approve",
-    "reject",
-    "rapor",
-    "özet",
-    "summary",
-    "status",
-    "durum",
-)
+_AGENT_TASK_PREFIX = re.compile(r"^\s*(?:görev|task|agent)\s*:", re.IGNORECASE)
 
 
 def _resolve_workspace_for_pending_media(
@@ -183,15 +158,6 @@ def get_pending_media(
         return res
 
 
-def _is_explicit_owner_command(text: str) -> bool:
-    """Return True if message clearly looks like a command rather than a question reply."""
-    stripped = text.strip()
-    if not stripped or stripped.startswith("/"):
-        return True
-    lower = stripped.lower()
-    return any(term in lower for term in _EXPLICIT_COMMAND_TERMS)
-
-
 def _find_question_by_ref(
     session: Session,
     workspace_id: uuid.UUID,
@@ -224,12 +190,12 @@ def _resolve_replied_owner_question(
     if not reply_text:
         return None, False
 
+    if not any(heading in reply_text for heading in _QUESTION_HEADINGS):
+        return None, False
+
     ref_match = _QUESTION_REF_RE.search(reply_text)
     if ref_match is not None:
         return _find_question_by_ref(session, workspace_id, ref_match.group(1)), True
-
-    if not any(heading in reply_text for heading in _QUESTION_HEADINGS):
-        return None, False
 
     questions = session.scalars(
         select(OwnerQuestion)
@@ -291,33 +257,7 @@ def is_reporting_query(text: str) -> bool:
 
 def is_agent_task(text: str) -> bool:
     """Check if the text is an instruction or task for the account agent."""
-    cleaned = text.strip().lower()
-    task_cues = [
-        "dönüş yap",
-        "cevapla",
-        "yanıtla",
-        "randevu",
-        "ulaş",
-        "ara",
-        "yaz",
-        "takip et",
-        "bilgi ver",
-        "görev:",
-        "task:",
-        "agent:",
-        "reply",
-        "respond",
-        "follow up",
-        "contact",
-        "appointment",
-        "customer",
-        "müşteri",
-        "ahmet bey",
-        "mehmet bey",
-        "ayşe hanım",
-        "fatma hanım",
-    ]
-    return any(cue in cleaned for cue in task_cues)
+    return _AGENT_TASK_PREFIX.match(text) is not None
 
 
 def handle_linked_message(
@@ -330,6 +270,7 @@ def handle_linked_message(
     tg_client: TelegramClient,
     *,
     update_id: int | None = None,
+    photo_data: PhotoData | None = None,
 ) -> str:
     """Route an incoming message from an authenticated, linked owner."""
     chat_id = str(message.chat.id)
@@ -368,7 +309,7 @@ def handle_linked_message(
             tg_client=tg_client,
             chat_id=chat_id,
             is_tr=is_tr,
-            update_id=update_id,
+            photo_data=photo_data,
         )
 
     raw_text = (message.text or "").strip()
@@ -399,32 +340,6 @@ def handle_linked_message(
     # -------------------------------------------------------------------------
     # 2. Reporting Queries (AC-2)
     # -------------------------------------------------------------------------
-    if is_reporting_query(raw_text):
-        # Queries specifying other periods like 'dün' or 'son 7 gün' go through CommandService
-        cleaned = raw_text.lower()
-        if any(
-            term in cleaned for term in ("dün", "yesterday", "son 7", "last 7", "hafta", "week")
-        ):
-            return _handle_general_command(
-                session=session,
-                clock=clock,
-                ctx=ctx,
-                raw_text=raw_text,
-                tg_client=tg_client,
-                chat_id=chat_id,
-                is_tr=is_tr,
-                update_id=update_id,
-            )
-        return _handle_reporting_query(
-            session=session,
-            clock=clock,
-            ctx=ctx,
-            raw_text=raw_text,
-            tg_client=tg_client,
-            chat_id=chat_id,
-            is_tr=is_tr,
-        )
-
     # -------------------------------------------------------------------------
     # 2.5 Owner Question Reply (Phase 7.5 / ADR-024)
     # -------------------------------------------------------------------------
@@ -452,6 +367,14 @@ def handle_linked_message(
     if prefix_match:
         ref_code = prefix_match.group(1)
         body_text = (prefix_match.group(2) or "").strip()
+        if not body_text:
+            hint = (
+                "Yanıtınızı <code>cevap Q-xxxxxxxx: …</code> biçiminde yazın."
+                if is_tr
+                else "Use <code>answer Q-xxxxxxxx: …</code> to enter your answer."
+            )
+            tg_client.send_message(chat_id=chat_id, text=hint, parse_mode="HTML")
+            return "owner_question_usage"
         if ref_code:
             matched_question = _find_question_by_ref(session, ctx.workspace_id, ref_code[2:])
             if matched_question is None:
@@ -487,13 +410,12 @@ def handle_linked_message(
                     .order_by(OwnerQuestion.created_at.desc())
                 )
         if matched_question is not None:
-            answer_text = body_text or raw_text
             return _handle_owner_question_answer(
                 session=session,
                 clock=clock,
                 ctx=ctx,
                 user=user,
-                raw_text=answer_text,
+                raw_text=body_text,
                 tg_client=tg_client,
                 chat_id=chat_id,
                 is_tr=is_tr,
@@ -513,57 +435,61 @@ def handle_linked_message(
             question=matched_question,
         )
 
-    # Auto-route un-prefixed text ONLY when not a photo follow-up, command, task, or query,
-    # and ONLY when there is a single unambiguous pending OwnerQuestion.
-    if (
-        not _is_explicit_owner_command(raw_text)
-        and not is_agent_task(raw_text)
-        and not raw_text.rstrip().endswith("?")
-    ):
-        pending_questions = list(
-            session.scalars(
-                select(OwnerQuestion)
-                .where(
-                    OwnerQuestion.workspace_id == ctx.workspace_id,
-                    OwnerQuestion.state == "pending",
-                    OwnerQuestion.expires_at > now,
-                )
-                .order_by(OwnerQuestion.created_at.desc())
-            ).all()
+    # -------------------------------------------------------------------------
+    # 3. Account Agent Routing (ADR-024)
+    # -------------------------------------------------------------------------
+    active_agent = None
+    if is_agent_task(raw_text):
+        active_agent = session.scalar(
+            select(AccountAgent)
+            .where(
+                AccountAgent.workspace_id == ctx.workspace_id,
+                AccountAgent.controller_mode == "agent",
+                AccountAgent.state == "active",
+            )
+            .limit(1)
         )
-        if len(pending_questions) == 1:
-            return _handle_owner_question_answer(
+
+    if active_agent is None and is_reporting_query(raw_text):
+        # Queries specifying other periods like 'dün' or 'son 7 gün' go through CommandService
+        cleaned = raw_text.lower()
+        if any(
+            term in cleaned for term in ("dün", "yesterday", "son 7", "last 7", "hafta", "week")
+        ):
+            return _handle_general_command(
                 session=session,
                 clock=clock,
                 ctx=ctx,
-                user=user,
                 raw_text=raw_text,
                 tg_client=tg_client,
                 chat_id=chat_id,
                 is_tr=is_tr,
-                question=pending_questions[0],
+                update_id=update_id,
             )
-        if len(pending_questions) > 1:
-            return _send_ambiguous_questions_prompt(tg_client, chat_id, is_tr, pending_questions)
-
-    # -------------------------------------------------------------------------
-    # 3. Account Agent Routing (ADR-024)
-    # -------------------------------------------------------------------------
-    active_agent = session.scalar(
-        select(AccountAgent)
-        .where(
-            AccountAgent.workspace_id == ctx.workspace_id,
-            AccountAgent.controller_mode == "agent",
-            AccountAgent.state == "active",
+        return _handle_reporting_query(
+            session=session,
+            clock=clock,
+            ctx=ctx,
+            raw_text=raw_text,
+            tg_client=tg_client,
+            chat_id=chat_id,
+            is_tr=is_tr,
         )
-        .limit(1)
-    )
 
-    if active_agent is not None and is_agent_task(raw_text):
+    if active_agent is not None:
+        task_text = _AGENT_TASK_PREFIX.sub("", raw_text, count=1).strip()
+        if not task_text:
+            hint = (
+                "Asistana görev vermek için <code>görev: …</code> yazın."
+                if is_tr
+                else "Use <code>task: …</code> to assign a task."
+            )
+            tg_client.send_message(chat_id=chat_id, text=hint, parse_mode="HTML")
+            return "agent_task_usage"
         # The agent task takes the photo with it (it is consumed only here).
         pending_asset_id = (
             get_pending_media(user.id, now, session=session, workspace_id=ctx.workspace_id)
-            if pending_row is not None and photo_flow.has_photo_intent(raw_text)
+            if pending_row is not None and photo_flow.has_photo_intent(task_text)
             else None
         )
         return _handle_agent_task(
@@ -572,7 +498,7 @@ def handle_linked_message(
             ctx=ctx,
             user=user,
             active_agent=active_agent,
-            raw_text=raw_text,
+            raw_text=task_text,
             pending_asset_id=pending_asset_id,
             tg_client=tg_client,
             chat_id=chat_id,
@@ -605,20 +531,26 @@ def _handle_photo(
     session: Session,
     clock: Clock,
     user: User,
-    ctx: Any,
+    ctx: WorkspaceContext,
     message: TelegramMessage,
     tg_client: TelegramClient,
     chat_id: str,
     is_tr: bool,
-    update_id: int | None,
+    photo_data: PhotoData | None,
 ) -> str:
-    """Process incoming photo with 20 MB size validation and draft scheduling."""
+    """Validate and ingest a Telegram photo into the pending-media flow."""
     photos = message.photo or []
-    # Highest resolution PhotoSize
     best_photo: PhotoSize = max(photos, key=lambda p: (p.width * p.height, p.file_size or 0))
+    too_large = best_photo.file_size if (best_photo.file_size or 0) > MAX_PHOTO_BYTES else None
+    if too_large is None:
+        if photo_data is None:
+            raise PhotoDownloadRequired(best_photo.file_id, ctx)
+        if isinstance(photo_data, Exception):
+            raise photo_data
+        if isinstance(photo_data, int):
+            too_large = photo_data
 
-    # Size check on Telegram metadata (INV-11)
-    if best_photo.file_size is not None and best_photo.file_size > MAX_PHOTO_BYTES:
+    if too_large is not None:
         audit.record(
             session,
             ctx,
@@ -627,25 +559,18 @@ def _handle_photo(
             None,
             {
                 "reason": "too_large",
-                "original_filename": "telegram_upload.jpg",
-                "byte_size": best_photo.file_size,
+                "original_filename": FILENAME,
+                "byte_size": too_large,
             },
             clock=clock,
         )
-        session.commit()
         reject_msg = (
             "❌ Fotoğraf 20 MB'tan büyük olamaz." if is_tr else "❌ Photo exceeds 20 MB limit."
         )
         tg_client.send_message(chat_id=chat_id, text=reject_msg, parse_mode="HTML")
         return "photo_rejected_size"
 
-    # Release DB transaction before external Telegram file download calls (INV-TX)
-    session.commit()
-
-    # Fetch file info from Telegram
-    file_info = tg_client.get_file(best_photo.file_id)
-    file_size = file_info.get("file_size")
-    if file_size is not None and int(file_size) > MAX_PHOTO_BYTES:
+    if isinstance(photo_data, InvalidPhoto):
         audit.record(
             session,
             ctx,
@@ -653,73 +578,23 @@ def _handle_photo(
             "media_asset",
             None,
             {
-                "reason": "too_large",
-                "original_filename": "telegram_upload.jpg",
-                "byte_size": int(file_size),
+                "reason": photo_data.reason,
+                "original_filename": FILENAME,
+                "byte_size": photo_data.byte_size,
             },
             clock=clock,
         )
-        session.commit()
-        reject_msg = (
-            "❌ Fotoğraf 20 MB'tan büyük olamaz." if is_tr else "❌ Photo exceeds 20 MB limit."
-        )
+        reject_msg = "❌ Fotoğraf geçersiz." if is_tr else "❌ The photo is invalid."
         tg_client.send_message(chat_id=chat_id, text=reject_msg, parse_mode="HTML")
-        return "photo_rejected_size"
+        return "photo_rejected"
 
-    file_path = file_info.get("file_path")
-    if not file_path:
-        raise AppError("TELEGRAM_FILE_NOT_FOUND")
+    if photo_data is None or isinstance(photo_data, (int, Exception)):
+        raise RuntimeError("Telegram photo asset is missing")
 
-    # Download raw bytes
-    photo_bytes = tg_client.download_file(file_path)
-    if len(photo_bytes) > MAX_PHOTO_BYTES:
-        audit.record(
-            session,
-            ctx,
-            "media.rejected",
-            "media_asset",
-            None,
-            {
-                "reason": "too_large",
-                "original_filename": "telegram_upload.jpg",
-                "byte_size": len(photo_bytes),
-            },
-            clock=clock,
-        )
-        session.commit()
-        reject_msg = (
-            "❌ Fotoğraf 20 MB'tan büyük olamaz." if is_tr else "❌ Photo exceeds 20 MB limit."
-        )
-        tg_client.send_message(chat_id=chat_id, text=reject_msg, parse_mode="HTML")
-        return "photo_rejected_size"
-
-    # Ingest media
-    settings = get_settings()
-    if settings.media_max_image_bytes < MAX_PHOTO_BYTES:
-        settings = settings.model_copy(update={"media_max_image_bytes": MAX_PHOTO_BYTES})
-    storage = get_media_storage(settings, clock)
-
-    try:
-        media_asset = media.ingest(
-            session,
-            clock,
-            settings,
-            storage,
-            ctx,
-            file=io.BytesIO(photo_bytes),
-            filename="telegram_upload.jpg",
-            content_type="image/jpeg",
-        )
-    except AppError as exc:
-        if exc.code in ("MEDIA_TOO_LARGE", "MEDIA_INVALID"):
-            reject_msg = (
-                "❌ Fotoğraf geçersiz veya 20 MB sınırını aşıyor."
-                if is_tr
-                else "❌ Photo is invalid or exceeds 20 MB limit."
-            )
-            tg_client.send_message(chat_id=chat_id, text=reject_msg, parse_mode="HTML")
-            return "photo_rejected"
-        raise
+    media_asset = photo_data.asset
+    if media_asset.workspace_id != ctx.workspace_id or media_asset.created_by_user_id != user.id:
+        raise AppError("FORBIDDEN")
+    media.record_image_upload(session, clock, ctx, media_asset)
 
     # The photo is never guessed at: it waits as a pending row and the owner is shown buttons
     # (story / post / cancel, then a time). A caption is kept to be used as the caption of a post
@@ -733,7 +608,6 @@ def _handle_photo(
         workspace_id=ctx.workspace_id,
         caption=caption,
     )
-    session.commit()
     photo_flow.send_prompt(tg_client, chat_id, is_tr, ref, caption)
     return "photo_cached"
 
@@ -879,13 +753,15 @@ def _handle_agent_task(
             "🤖 <b>Talimat Alındı</b>\n\n"
             "Talimatınız yapay zeka asistanına iletildi:\n"
             f'<i>"{html.escape(raw_text)}"</i>\n\n'
-            "Durumu Pivoris üzerinden takip edebilirsiniz."
+            "Durumu Pivoris üzerinden takip edebilirsiniz. Yeni bir görev için "
+            "mesajı <code>görev:</code> ile başlatın."
         )
     else:
         reply = (
             "🤖 <b>Task Received</b>\n\n"
             "Your instruction has been submitted to the account agent:\n"
-            f'<i>"{html.escape(raw_text)}"</i>'
+            f'<i>"{html.escape(raw_text)}"</i>\n\n'
+            "Start a new message with <code>task:</code> to assign another task."
         )
     tg_client.send_message(chat_id=chat_id, text=reply, parse_mode="HTML")
     return "agent_task"
@@ -974,16 +850,16 @@ def _handle_owner_question_answer(
     )
 
     try:
-        answer = owner_requests_service.decide(
-            db=session,
-            clock=clock,
-            ctx=ctx,
-            account=question.social_account_id,
-            question=question.id,
-            request=request,
-        )
+        with session.begin_nested():
+            answer = owner_requests_service.decide(
+                db=session,
+                clock=clock,
+                ctx=ctx,
+                account=question.social_account_id,
+                question=question.id,
+                request=request,
+            )
         offer = _fact_save_offer(session, clock, ctx, answer, is_tr)
-        session.commit()
         msg = (
             "✅ <b>Bilgi kaydedildi ve asistana iletildi.</b>\n\n"
             "Müşteriye yanıt hazırlanırken bu bilgi dikkate alınacaktır."
@@ -1006,8 +882,15 @@ def _handle_owner_question_answer(
             )
         return "owner_question_answered"
     except AppError as exc:
+        if exc.code == "FORBIDDEN":
+            msg = (
+                "Bu işlem için yetkiniz yok."
+                if is_tr
+                else "You do not have permission for this action."
+            )
+            tg_client.send_message(chat_id=chat_id, text=msg)
+            return "owner_question_forbidden"
         if exc.code in ("OWNER_QUESTION_CLOSED", "VERSION_CONFLICT"):
-            session.rollback()
             state_desc = question.state
             msg = (
                 f"⚠️ <b>Bu soru artık yanıt beklememektedir.</b>\n\n"
@@ -1040,7 +923,17 @@ def _fact_save_offer(
     from app.knowledge.models import FactCandidate
     from app.owner_requests import save_tokens
 
-    if answer.candidate_id is None or ctx.actor.id is None:
+    words = re.findall(r"\w+", (answer.body or "").casefold())
+    courtesy = " ".join(words) in {
+        "çok teşekkür ederim",
+        "teşekkür ederim",
+        "çok sağ olun",
+        "thank you very much",
+        "thanks a lot",
+        "thanks so much",
+        "you are welcome",
+    }
+    if len(words) < 3 or courtesy or answer.candidate_id is None or ctx.actor.id is None:
         return None
     candidate = session.get(FactCandidate, answer.candidate_id)
     if (
@@ -1175,6 +1068,41 @@ def handle_approval_callback(
     chat_id = str(callback_query.message.chat.id) if callback_query.message else None
     message_id = callback_query.message.message_id if callback_query.message else None
 
+    is_tr = (
+        not (getattr(callback_query.from_, "language_code", None) or "").lower().startswith("en")
+    )
+
+    def unavailable(action: str = "approval_unavailable") -> str:
+        tg_client.answer_callback_query(
+            callback_query.id,
+            text=(
+                "Bu onay artık geçerli değil (uygulamada değiştirildi veya iptal edildi)."
+                if is_tr
+                else "This approval is no longer available (changed or cancelled in the app)."
+            ),
+            show_alert=True,
+        )
+        if chat_id and message_id:
+            with contextlib.suppress(Exception):
+                tg_client.edit_message_reply_markup(
+                    chat_id=chat_id,
+                    message_id=message_id,
+                    reply_markup={"inline_keyboard": []},
+                )
+        return action
+
+    def failed() -> str:
+        tg_client.answer_callback_query(
+            callback_query.id,
+            text=(
+                "Onay işlemi gerçekleştirilemedi. Tekrar deneyin."
+                if is_tr
+                else "Could not process this approval. Please try again."
+            ),
+            show_alert=True,
+        )
+        return "approval_failed"
+
     try:
         approval, token_record = ActionTokenService.consume_action_token(
             db=session,
@@ -1183,6 +1111,13 @@ def handle_approval_callback(
             channel_user_id=channel_user_id,
         )
     except AppError as exc:
+        if exc.code in ("CONFLICT_STATE", "NOT_FOUND"):
+            action = (
+                "approval_failed"
+                if exc.params.get("reason") == "action_token_not_found"
+                else "approval_unavailable"
+            )
+            return unavailable(action)
         if exc.code == "APPROVAL_ALREADY_DECIDED":
             tg_client.answer_callback_query(
                 callback_query.id,
@@ -1218,13 +1153,7 @@ def handle_approval_callback(
                 show_alert=True,
             )
             return "approval_unauthorized"
-        else:
-            tg_client.answer_callback_query(
-                callback_query.id,
-                text=f"Onay işlemi gerçekleştirilemedi: {exc.code}",
-                show_alert=True,
-            )
-            return "approval_failed"
+        return failed()
 
     # Resolve workspace, user and member context for ApprovalService.decide
     user = session.get(User, token_record.user_id)
@@ -1250,6 +1179,7 @@ def handle_approval_callback(
             show_alert=True,
         )
         return "approval_failed"
+    is_tr = not (user.ui_locale or "").lower().startswith("en")
     role = member.role
     ctx = workspace_context(workspace, ActorRef.user(user.id), role)
 
@@ -1266,6 +1196,8 @@ def handle_approval_callback(
             channel="telegram",
         )
     except AppError as exc:
+        if exc.code in ("CONFLICT_STATE", "NOT_FOUND"):
+            return unavailable()
         if exc.code == "APPROVAL_ALREADY_DECIDED":
             tg_client.answer_callback_query(
                 callback_query.id,

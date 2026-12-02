@@ -231,6 +231,10 @@ def test_every_supported_telegram_type_is_delivered(
     work(env, factory)
     assert {d.status for d in deliveries(env)} == {"delivered"}
     assert len(bot_api.requests) == len(TELEGRAM_TYPES)
+    for request in bot_api.requests:
+        keyboard = request["reply_markup"]["inline_keyboard"]
+        assert keyboard[0][0]["url"].startswith("http")
+        assert f"/w/{env.workspace.id}/" in keyboard[0][0]["url"]
 
 
 def test_quiet_hours_hold_decisions_skip_the_rest_and_bypass_the_urgent(

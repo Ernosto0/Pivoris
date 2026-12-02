@@ -294,6 +294,68 @@ def test_telegram_webhook_duplicate_update_rejection(
     assert rows[0].status == "processed"
 
 
+@pytest.mark.parametrize(
+    "code", [None, "FORBIDDEN", "NOT_FOUND", "CONFLICT_STATE", "VALIDATION_FAILED", "RATE_LIMITED"]
+)
+def test_callback_errors_are_acknowledged_and_have_bounded_retries(
+    client: TestClient,
+    db_session: Session,
+    clock: FrozenClock,
+    mock_tg: MockTelegramHandler,
+    mock_tg_client: TelegramClient,
+    monkeypatch: pytest.MonkeyPatch,
+    code: str | None,
+) -> None:
+    from app.core.errors import AppError
+    from app.integrations.channels.telegram import photo_flow
+
+    def fail(**kwargs: Any) -> str:
+        if code:
+            raise AppError(code)
+        raise RuntimeError("private exception details")
+
+    monkeypatch.setattr(photo_flow, "handle_photo_callback", fail)
+    test_secret = "secret-token-error"
+    test_settings = Settings(
+        _env_file=None,
+        telegram_webhook_secret=SecretStr(test_secret),
+    )
+    client.app.dependency_overrides[get_app_settings] = lambda: test_settings
+    client.app.dependency_overrides[get_clock] = lambda: clock
+    client.app.dependency_overrides[get_telegram_client] = lambda: mock_tg_client
+    message = _make_update(update_id=20002, text="Photo")["message"]
+    payload = {
+        "update_id": 20002,
+        "callback_query": {
+            "id": "error-callback",
+            "data": "pmd:test",
+            "from": message["from"],
+            "message": message,
+        },
+    }
+    headers = {"X-Telegram-Bot-Api-Secret-Token": test_secret}
+    response = client.post("/webhooks/telegram", json=payload, headers=headers)
+    row = db_session.get(TelegramUpdate, 20002, populate_existing=True)
+    assert row is not None
+    if code is None:
+        assert response.status_code == 500
+        assert (row.status, row.error) == ("failed", "unexpected")
+        response = client.post("/webhooks/telegram", json=payload, headers=headers)
+        db_session.refresh(row)
+    assert response.status_code == 200
+    assert (row.status, row.error) == ("processed", code or "gave_up")
+    assert client.post("/webhooks/telegram", json=payload, headers=headers).json() == {
+        "status": "duplicate"
+    }
+    answers = [
+        call["body"] for call in mock_tg.calls if call["api_method"] == "answerCallbackQuery"
+    ]
+    assert len(answers) == (2 if code is None else 1)
+    alert = answers[-1]
+    assert alert["show_alert"] is True and alert["text"]
+    assert (code or "private exception details") not in alert["text"]
+
+
 # =========================================================================
 # 3. Base Command Handlers (/start, /link, /unlink, /status, unlinked prompt)
 # =========================================================================

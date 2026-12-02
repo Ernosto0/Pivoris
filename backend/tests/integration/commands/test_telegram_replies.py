@@ -242,3 +242,100 @@ def test_a_confirmation_without_a_known_approval_keeps_the_generic_text(
     )
     text, markup = format_command_for_telegram(command, recipient, None)
     assert text is not None and "Onayınız bekleniyor" in text and markup is None
+
+
+@pytest.mark.parametrize("transient", [False, True])
+def test_failed_update_retries_once(cmd, telegram, monkeypatch, transient):
+    attempts = 0
+    from app.integrations.channels.telegram import handlers
+    from app.integrations.channels.telegram.models import TelegramUpdate
+
+    def handle(session, clock, user, workspace, link, message, tg_client, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1 or not transient:
+            raise RuntimeError("private detail")
+        tg_client.send_message(chat_id=str(CHAT), text="Retried")
+        return "owner_command"
+
+    monkeypatch.setattr(handlers, "handle_linked_message", handle)
+    update = {
+        "update_id": 70002,
+        "message": {
+            "message_id": 1,
+            "date": 1700000000,
+            "chat": {"id": CHAT, "type": "private"},
+            "from": {"id": CHAT, "is_bot": False, "first_name": "Test"},
+            "text": "merhaba",
+        },
+    }
+    session = cmd.env.session
+    clock = cmd.env.clock
+    first = process_update(session, clock, update, client=telegram)
+    assert first.status == "failed"
+    assert session.get(TelegramUpdate, 70002).status == "failed"
+    assert telegram.sent == []
+    assert process_update(session, clock, update, client=telegram).status == "processed"
+    row = session.get(TelegramUpdate, 70002)
+    assert (row.status, row.error) == ("processed", None if transient else "gave_up")
+    assert len(telegram.sent) == 1
+    assert "private detail" not in telegram.sent[0]["text"]
+    assert process_update(session, clock, update, client=telegram).status == "duplicate"
+    assert attempts == 2
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("Yaz dönemi üyelik fiyatı ne kadar", False),
+        ("para iadesi", False),
+        ("karar verdik", False),
+        ("aralık ayı fiyatı", False),
+        ("Ayşe Hanım'a dönüş yap", False),
+        ("görev: Ayşe Hanım'a dönüş yap", True),
+        ("Task : reply to Mehmet", True),
+        ("agent: follow up", True),
+        ("görev:", True),
+    ],
+)
+def test_only_an_explicit_prefix_identifies_a_task(message, expected):
+    from app.integrations.channels.telegram.handlers import is_agent_task
+
+    assert is_agent_task(message) is expected
+
+
+def test_edited_command_is_ignored(cmd, telegram, monkeypatch):
+    from app.integrations.channels.telegram import handlers
+    from app.integrations.channels.telegram.models import TelegramUpdate
+
+    routed = []
+
+    def handle(*args, **kwargs):
+        routed.append("command")
+        return "owner_command"
+
+    monkeypatch.setattr(handlers, "handle_linked_message", handle)
+    message = {
+        "message_id": 1,
+        "date": 1700000000,
+        "chat": {"id": CHAT, "type": "private"},
+        "from": {"id": CHAT, "is_bot": False, "first_name": "Test"},
+        "text": "merhaba",
+    }
+    session = cmd.env.session
+    clock = cmd.env.clock
+    assert (
+        process_update(
+            session, clock, {"update_id": 70003, "message": message}, client=telegram
+        ).status
+        == "processed"
+    )
+    assert (
+        process_update(
+            session, clock, {"update_id": 70004, "edited_message": message}, client=telegram
+        ).status
+        == "ignored"
+    )
+    assert session.get(TelegramUpdate, 70004).status == "ignored"
+    assert routed == ["command"]
+    assert telegram.sent == []
