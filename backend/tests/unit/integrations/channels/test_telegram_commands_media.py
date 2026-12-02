@@ -352,12 +352,13 @@ def test_telegram_photo_ingestion_no_caption_cached(
 # =============================================================================
 
 
-def test_telegram_photo_with_caption_creates_story_draft_approval_required(
+def test_telegram_photo_with_caption_waits_for_the_owner_choice(
     db_session: Session,
     clock: FrozenClock,
 ) -> None:
-    """AC-3, INV-04: Photo with caption creates story draft requiring approval."""
-    ws, _, _ = _setup_linked_owner(db_session, clock, channel_user_id="99904")
+    """AC-3, INV-04: a captioned photo is answered with buttons; nothing is drafted, scheduled
+    or published until the owner chooses (the full flow is in test_telegram_photo_flow.py)."""
+    ws, owner, _ = _setup_linked_owner(db_session, clock, channel_user_id="99904")
 
     valid_jpeg = _make_test_jpeg(width=300, height=300, color="red")
     mock_tg = MockTelegramHandler(photo_bytes=valid_jpeg)
@@ -374,25 +375,19 @@ def test_telegram_photo_with_caption_creates_story_draft_approval_required(
 
     result = process_update(db_session, clock, payload, client=client)
     assert result.status == "processed"
-    assert result.action == "photo_draft_created"
+    assert result.action == "photo_cached"
 
-    # Verify ContentItem draft created
-    item = db_session.scalar(select(ContentItem).where(ContentItem.workspace_id == ws.id))
-    assert item is not None
-    assert item.content_type == "story_image"
-    assert item.caption == "bu story'yi 19:00'da paylaş"
-    assert item.media_asset_id is not None
-    # Crucial INV-04: free text NEVER directly publishes
-    assert item.status in ("draft", "pending_approval")
-    assert item.status != "published"
+    # Nothing is created before the owner taps a button (INV-04).
+    assert db_session.scalar(select(ContentItem).where(ContentItem.workspace_id == ws.id)) is None
 
-    # Verify Telegram notification confirms draft and mentions approval policy
     send_calls = [c for c in mock_tg.calls if c["api_method"] == "sendMessage"]
     assert len(send_calls) == 1
-    confirm_text = send_calls[0]["body"]["text"]
-    assert "Story Taslağı Oluşturuldu" in confirm_text
-    assert "19:00" in confirm_text
-    assert "INV-04" in confirm_text
+    body = send_calls[0]["body"]
+    assert "Fotoğraf Alındı" in body["text"]
+    assert "INV-04" not in body["text"]
+    labels = [b["text"] for row in body["reply_markup"]["inline_keyboard"] for b in row]
+    assert labels == ["Story olarak planla", "Post oluştur", "İptal"]
+    assert get_pending_media(owner.id, clock.now(), session=db_session) is not None
 
 
 # =============================================================================

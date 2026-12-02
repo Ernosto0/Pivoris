@@ -465,6 +465,8 @@ each requested effect independently checks their current role. Claim, broker dis
 approval execution and scheduled publication reconstruct membership rather than trusting
 the stored requester role.
 
+Telegram submits a task to an active account agent only when the linked user prefixes their message with `görev:`, `task:` or `agent:`. The text after the prefix becomes the task body.
+
 GET list/detail are requester-only; foreign accounts/tasks/cursors return 404. Lists
 use a descending UUID cursor with a bounded `limit` and `next_cursor`. Responses include
 `clarification`, `question_version` and typed content action results, including the

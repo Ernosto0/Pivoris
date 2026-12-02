@@ -35,6 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.approvals import service as approvals_service
+from app.approvals.models import Approval
 from app.content.models import ContentItem, MediaAsset
 from app.core.clock import FrozenClock
 from app.core.context import ActorRef, WorkspaceContext
@@ -590,12 +591,24 @@ def test_ac3_photo_with_schedule_caption_creates_story_draft_not_auto_scheduled(
     db_session: Session,
     clock: FrozenClock,
 ) -> None:
-    """AC-3: Sending a photo with "bu story'yi 19:00'da paylaş" creates a story draft with
-
-    that media and a schedule proposal requiring explicit approval (never auto-scheduled
-    from free text, INV-04).
-    """
+    """AC-3: a photo sent with "bu story'yi 19:00'da paylaş" is answered with story/post buttons;
+    choosing story and a time creates a story with that media and a pending approval, never an
+    auto-scheduled or published item (INV-04)."""
     ws, owner, link = _setup_linked_owner(db_session, clock, channel_user_id="88803")
+    now = clock.now()
+    db_session.add(
+        SocialAccount(
+            workspace_id=ws.id,
+            platform="instagram",
+            provider_kind="mock",
+            external_account_id="ig_ac3",
+            username="ac3_salon",
+            status="connected",
+            capabilities={"publish_story_image": True, "publish_feed_image": True},
+            connected_at=now,
+        )
+    )
+    db_session.commit()
 
     test_image_bytes = _make_test_jpeg(width=400, height=400, color="teal")
     mock_tg = MockTelegramTransport(photo_bytes=test_image_bytes)
@@ -614,33 +627,71 @@ def test_ac3_photo_with_schedule_caption_creates_story_draft_not_auto_scheduled(
 
     result = process_update(db_session, clock, photo_update, client=tg_client)
     assert result.status == "processed"
-    assert result.action == "photo_draft_created"
+    assert result.action == "photo_cached"
+    assert db_session.scalar(select(ContentItem).where(ContentItem.workspace_id == ws.id)) is None
 
-    # Verify story draft item created in database
+    def buttons() -> dict[str, str]:
+        sent = [
+            c["body"]
+            for c in mock_tg.calls
+            if c["api_method"] in ("sendMessage", "editMessageText")
+            and c["body"].get("reply_markup")
+        ]
+        return {
+            b["text"]: b["callback_data"]
+            for row in sent[-1]["reply_markup"]["inline_keyboard"]
+            for b in row
+        }
+
+    def tap(update_id: int, data: str) -> Any:
+        return process_update(
+            db_session,
+            clock,
+            {
+                "update_id": update_id,
+                "callback_query": {
+                    "id": f"cb{update_id}",
+                    "from": {"id": int(link.channel_user_id), "is_bot": False, "first_name": "T"},
+                    "message": {
+                        "message_id": 9,
+                        "date": 1700000000,
+                        "chat": {"id": int(link.channel_chat_id), "type": "private"},
+                        "text": "Fotoğraf Alındı",
+                    },
+                    "data": data,
+                },
+            },
+            client=tg_client,
+        )
+
+    assert tap(3002, buttons()["Story olarak planla"]).action == "photo_choice_type"
+    assert tap(3003, buttons()["Yarın 19:00"]).action == "photo_submitted"
+
     item = db_session.scalar(select(ContentItem).where(ContentItem.workspace_id == ws.id))
     assert item is not None
     assert item.content_type == "story_image"
-    assert item.caption == instruction
+    assert item.caption is None  # a story is published without a caption
     assert item.media_asset_id is not None
 
-    # Verify media asset stored and linked
+    # Media asset stored and linked.
     asset = db_session.scalar(select(MediaAsset).where(MediaAsset.id == item.media_asset_id))
     assert asset is not None
     assert asset.workspace_id == ws.id
     assert asset.byte_size > 0
 
-    # Invariant INV-04: free text NEVER directly publishes or auto-schedules
-    assert item.status in ("draft", "pending_approval")
-    assert item.status != "published"
+    # INV-04: awaiting a real approval, not scheduled or published from free text.
+    assert item.status == "pending_approval"
+    approval = db_session.scalar(select(Approval).where(Approval.subject_id == item.id))
+    assert approval is not None and approval.status == "pending"
 
-    # Verify confirmation sent back to owner on Telegram
-    send_calls = [c for c in mock_tg.calls if c["api_method"] == "sendMessage"]
-    assert len(send_calls) == 1
-    sent_text = send_calls[0]["body"]["text"]
-    assert "Story Taslağı Oluşturuldu" in sent_text
-    assert "19:00" in sent_text
-    assert "INV-04" in sent_text
-    assert "onayınız gerekmektedir" in sent_text
+    confirm = [
+        c["body"]["text"]
+        for c in mock_tg.calls
+        if c["api_method"] in ("sendMessage", "editMessageText")
+    ][-1]
+    assert "onayınıza gönderildi" in confirm
+    assert "Yarın 19:00" in confirm
+    assert "INV-04" not in confirm
 
 
 # =============================================================================

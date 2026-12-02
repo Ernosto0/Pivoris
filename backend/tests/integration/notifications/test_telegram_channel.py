@@ -7,8 +7,10 @@ Proves against PostgreSQL:
   Telegram ChannelLink and a supported TELEGRAM_TYPES notification type.
 - Routine info notifications, delegation_suggestion, unlinked users, and simulated notifications
   (is_simulated=True) are never dispatched to Telegram.
-- Quiet hours hold non-critical notifications (skipped_quiet_hours), while critical notifications
-  and approvals expiring within 2 hours bypass quiet hours.
+- Quiet hours hold an approval or owner question until the window ends (delivered at 08:00, and
+  skipped if it is no longer open by then), summarise other non-critical notifications in one
+  morning digest (skipped_quiet_hours rows, one carrier message), while critical notifications and
+  approvals expiring within 2 hours bypass quiet hours.
 - The worker delivers outside any DB transaction (send_state='sending' committed first).
 - Unlinking or losing workspace membership before the worker runs fails the delivery without
   calling Telegram.
@@ -229,9 +231,13 @@ def test_every_supported_telegram_type_is_delivered(
     work(env, factory)
     assert {d.status for d in deliveries(env)} == {"delivered"}
     assert len(bot_api.requests) == len(TELEGRAM_TYPES)
+    for request in bot_api.requests:
+        keyboard = request["reply_markup"]["inline_keyboard"]
+        assert keyboard[0][0]["url"].startswith("http")
+        assert f"/w/{env.workspace.id}/" in keyboard[0][0]["url"]
 
 
-def test_quiet_hours_and_critical_and_urgent_approval_bypasses(
+def test_quiet_hours_hold_decisions_skip_the_rest_and_bypass_the_urgent(
     env: Env, bot_api: BotApi, factory: sessionmaker[Session]
 ) -> None:
     link_owner(env)
@@ -245,8 +251,11 @@ def test_quiet_hours_and_critical_and_urgent_approval_bypasses(
     notify(env, "approval.requested", params={"expires_at": later})
     work(env, factory)
     statuses = [d.status for d in deliveries(env)]
+    # The critical and the expiring-soon approval go at once. The 5-hour approval is held for the
+    # morning (pending, not skipped); the two others are skipped and summarised in the morning.
     assert statuses.count("delivered") == 2
-    assert statuses.count("skipped_quiet_hours") == 3
+    assert statuses.count("pending") == 1
+    assert statuses.count("skipped_quiet_hours") == 2
     assert len(bot_api.requests) == 2
 
 
@@ -358,3 +367,272 @@ def test_no_database_transaction_is_open_while_telegram_is_called(
     )
     session.close()
     assert result.success and bot_api.seen_in_transaction == [False]
+
+
+# --- W1-S2: overnight decisions are held for the morning ----------------------
+
+
+def to_morning(env: Env) -> None:
+    """From 23:00 Europe/Istanbul to 08:00 the next morning (05:00 UTC)."""
+    env.clock.advance(hours=9)
+
+
+def real_approval(env: Env, *, expires_in: timedelta) -> Any:
+    """A pending content approval; requesting it notifies the owner like production does."""
+    from app.approvals import service as approvals_service
+    from tests.helpers.content import make_item
+
+    item = make_item(env, status="pending_approval")
+    approval = approvals_service.request(
+        env.session,
+        env.clock,
+        env.ctx(env.staff),
+        kind="authorization",
+        action="content.publish",
+        subject_type="content_item",
+        subject_id=item.id,
+        subject_version=item.version,
+        payload={"content_id": str(item.id), "version": item.version},
+        summary={"title": item.title},
+        required_permission="content.approve",
+        expires_at=env.clock.now() + expires_in,
+    )
+    item.approval_id = approval.id
+    env.session.commit()
+    return approval
+
+
+def test_approval_created_at_night_is_delivered_at_eight_not_before(
+    env: Env, bot_api: BotApi, factory: sessionmaker[Session]
+) -> None:
+    """B3: the owner learns about an overnight approval when quiet hours end."""
+    link_owner(env)
+    go_to_night(env)
+    real_approval(env, expires_in=timedelta(hours=30))
+
+    (delivery,) = deliveries(env)
+    assert delivery.status == "pending" and "deferred_until" in delivery.delivery_metadata
+    (job,) = jobs(env, "queued")
+    # 23:00 Istanbul (20:00 UTC) -> 08:00 Istanbul the next day (05:00 UTC).
+    assert job.run_at == env.clock.now().replace(hour=5, minute=0) + timedelta(days=1)
+
+    env.clock.advance(hours=8)  # 07:00 local: still held
+    assert work(env, factory) == 0 and bot_api.requests == []
+
+    env.clock.advance(hours=1, minutes=1)  # 08:01 local
+    assert work(env, factory) == 1
+    (delivery,) = deliveries(env)
+    assert delivery.status == "delivered"
+    assert len(bot_api.requests) == 1
+    assert "reply_markup" in bot_api.requests[0]  # the approval card with its buttons
+
+
+def test_held_approval_decided_overnight_sends_nothing(
+    env: Env, bot_api: BotApi, factory: sessionmaker[Session]
+) -> None:
+    from app.approvals import service as approvals_service
+
+    link_owner(env)
+    go_to_night(env)
+    approval = real_approval(env, expires_in=timedelta(hours=30))
+    approvals_service.decide(
+        env.session,
+        env.clock,
+        env.ctx(env.owner),
+        approval.id,
+        decision="reject",
+        payload_hash=approval.payload_hash,
+    )
+    env.session.commit()
+
+    to_morning(env)
+    work(env, factory)
+    (delivery,) = deliveries(env)
+    assert bot_api.requests == []
+    # Skipped, not failed: nothing was sent, and the channel is not reported as broken.
+    assert delivery.status == "skipped_quiet_hours"
+    assert delivery.delivery_metadata["stale_at_send"] == "approval_not_pending"
+    assert delivery.sent_at is None
+
+
+def test_held_approval_that_expires_overnight_sends_nothing(
+    env: Env, bot_api: BotApi, factory: sessionmaker[Session]
+) -> None:
+    link_owner(env)
+    go_to_night(env)
+    # Created at 23:00, expires at 06:00: more than 2 h away, so it is held, and gone by 08:00.
+    real_approval(env, expires_in=timedelta(hours=7))
+    to_morning(env)
+    work(env, factory)
+    (delivery,) = deliveries(env)
+    assert bot_api.requests == []
+    assert delivery.status == "skipped_quiet_hours"
+
+
+def test_held_question_that_is_no_longer_open_is_not_sent() -> None:
+    """The adapter rechecks the question at send time, like an approval."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.core.clock import FrozenClock
+    from app.integrations.channels.telegram.adapter import (
+        _deliver_owner_question_notification,
+        _stale_when_held,
+    )
+
+    ws_id = uuid.uuid4()
+    clock = FrozenClock(datetime(2026, 1, 15, 5, 0, tzinfo=UTC))
+    delivery = SimpleNamespace(
+        workspace_id=ws_id, delivery_metadata={"deferred_until": "2026-01-15T05:00:00+00:00"}
+    )
+    recipient = ChannelRecipient(
+        user_id=uuid.uuid4(), workspace_id=ws_id, channel="telegram", channel_chat_id="1"
+    )
+    result = None
+    for state, expires in (
+        ("answered", clock.now() + timedelta(days=1)),
+        ("pending", clock.now() - timedelta(minutes=1)),
+    ):
+        question = SimpleNamespace(workspace_id=ws_id, state=state, expires_at=expires)
+        result = _deliver_owner_question_notification(
+            client=None,  # type: ignore[arg-type]
+            session=None,  # type: ignore[arg-type]
+            clock=clock,
+            delivery=delivery,  # type: ignore[arg-type]
+            recipient=recipient,
+            notification=None,  # type: ignore[arg-type]
+            question=question,  # type: ignore[arg-type]
+        )
+        assert result.error_message == "question_not_pending"
+        skipped = _stale_when_held(delivery, result)  # type: ignore[arg-type]
+        assert skipped.success is True and skipped.status == "skipped_quiet_hours"
+    # A send that was not held keeps its failure.
+    plain = SimpleNamespace(workspace_id=ws_id, delivery_metadata={})
+    assert result is not None
+    assert _stale_when_held(plain, result).status == "failed"  # type: ignore[arg-type]
+
+
+def test_overnight_leftovers_arrive_as_one_digest_sent_once(
+    env: Env, bot_api: BotApi, factory: sessionmaker[Session]
+) -> None:
+    link_owner(env)
+    go_to_night(env)
+    for kind in ("reply.failed", "report.daily_ready", "quota.warning"):
+        notify(env, kind)
+    work(env, factory)
+    assert bot_api.requests == []  # nothing at night
+    assert [d.status for d in deliveries(env)] == ["skipped_quiet_hours"] * 3
+
+    to_morning(env)
+    work(env, factory)
+    assert len(bot_api.requests) == 1  # one message for the three
+    assert "3 bildirim" in bot_api.requests[0]["text"]
+    statuses = [d.status for d in deliveries(env)]
+    assert statuses.count("delivered") == 1 and statuses.count("skipped_quiet_hours") == 2
+    assert all(d.delivery_metadata.get("digested_at") for d in deliveries(env))
+
+    # Running everything again (a retry, a second worker) sends nothing more.
+    env.clock.advance(minutes=10)
+    work(env, factory)
+    assert len(bot_api.requests) == 1
+
+
+def test_a_single_held_message_is_sent_as_itself(
+    env: Env, bot_api: BotApi, factory: sessionmaker[Session]
+) -> None:
+    link_owner(env)
+    go_to_night(env)
+    notify(env, "reply.failed")
+    to_morning(env)
+    work(env, factory)
+    assert len(bot_api.requests) == 1
+    assert "bildirim birikti" not in bot_api.requests[0]["text"]
+    (delivery,) = deliveries(env)
+    assert delivery.status == "delivered"
+
+
+def test_digest_is_one_job_per_night_and_the_next_night_gets_its_own(
+    env: Env, bot_api: BotApi, factory: sessionmaker[Session]
+) -> None:
+    link_owner(env)
+    go_to_night(env)
+    notify(env, "reply.failed")
+    notify(env, "quota.warning")
+    digest_jobs = [
+        j for j in env.session.scalars(select(Job)) if j.job_type == "send_quiet_hours_digest"
+    ]
+    assert len(digest_jobs) == 1  # two held messages, one job
+    to_morning(env)
+    work(env, factory)
+    assert len(bot_api.requests) == 1
+    env.clock.advance(hours=15)  # 23:00 again
+    notify(env, "reply.failed")
+    notify(env, "report.daily_ready")
+    to_morning(env)
+    work(env, factory)
+    assert len(bot_api.requests) == 2
+
+
+def test_ambiguous_digest_send_is_never_resent(
+    env: Env, bot_api: BotApi, factory: sessionmaker[Session]
+) -> None:
+    link_owner(env)
+    go_to_night(env)
+    notify(env, "reply.failed")
+    notify(env, "quota.warning")
+    bot_api.script = [httpx.ReadTimeout("timed out")]
+    to_morning(env)
+    work(env, factory)
+    for _ in range(3):
+        env.clock.advance(minutes=10)
+        work(env, factory)
+    assert len(bot_api.requests) == 1  # INV-05: an unknown outcome is not blindly resent
+
+
+def test_digest_is_not_sent_when_telegram_was_unlinked_overnight(
+    env: Env, bot_api: BotApi, factory: sessionmaker[Session]
+) -> None:
+    link = link_owner(env)
+    go_to_night(env)
+    notify(env, "reply.failed")
+    notify(env, "quota.warning")
+    link.status = "unlinked"
+    env.session.commit()
+    to_morning(env)
+    work(env, factory)
+    assert bot_api.requests == []
+
+
+def test_the_digest_leaves_older_skipped_rows_alone(
+    env: Env, bot_api: BotApi, factory: sessionmaker[Session]
+) -> None:
+    """Skipped rows from before the digest existed (or another night) carry no ``digest_date``
+    for this morning and are never swept into it."""
+    old_notification = notify_before_link(env)
+    link = link_owner(env)
+    old = NotificationDelivery(
+        workspace_id=env.workspace.id,
+        notification_id=old_notification.id,
+        recipient_user_id=env.owner.user.id,
+        channel="telegram",
+        channel_link_id=link.id,
+        status="skipped_quiet_hours",
+        attempt_count=0,
+    )
+    env.session.add(old)
+    env.session.commit()
+    go_to_night(env)
+    notify(env, "reply.failed")
+    to_morning(env)
+    work(env, factory)
+    assert len(bot_api.requests) == 1
+    assert "bildirim birikti" not in bot_api.requests[0]["text"]  # one message: sent as itself
+    env.session.expire_all()
+    still = env.session.get(NotificationDelivery, old.id)
+    assert still is not None and still.status == "skipped_quiet_hours"
+    assert not (still.delivery_metadata or {}).get("digested_at")
+
+
+def notify_before_link(env: Env) -> Notification:
+    """A notification created while the owner had no Telegram link: it has no delivery row."""
+    return notify(env, "reply.failed")

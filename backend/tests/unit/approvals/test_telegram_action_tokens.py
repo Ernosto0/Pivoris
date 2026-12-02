@@ -480,7 +480,7 @@ def test_telegram_approval_notification_delivery_and_inline_keyboard(
     assert row1[1]["callback_data"].startswith("act:")
     row2 = keyboard[1]
     assert row2[0]["text"] == "📱 Uygulamada Aç"
-    assert "/approvals" in row2[0]["url"]
+    assert row2[0]["url"].endswith(f"/w/{ws.id}/approvals?approval={approval.id}")
 
 
 # =============================================================================
@@ -778,9 +778,11 @@ def test_expired_approval_button_rejected(
     assert answer_calls[-1]["body"]["show_alert"] is True
 
 
+@pytest.mark.parametrize("change", ["edited", "cancelled", "decided_in_app"])
 def test_stale_approval_subject_edited_rejected(
     db_session: Session,
     clock: FrozenClock,
+    change: str,
 ) -> None:
     """Editing the underlying subject makes existing tokens stale (INV-16)."""
     ws, owner, link = _setup_linked_owner(db_session, clock, channel_user_id="99907")
@@ -863,9 +865,21 @@ def test_stale_approval_subject_edited_rejected(
     )
     db_session.flush()
 
-    # Subject is edited: increments version
-    draft.version = 2
-    draft.text = "Sabah 08:30'da açılıyoruz."
+    if change == "decided_in_app":
+        approvals_service.decide(
+            db_session,
+            clock,
+            ctx,
+            approval.id,
+            decision="reject",
+            payload_hash=approval.payload_hash,
+            channel="web",
+        )
+    else:
+        if change == "cancelled":
+            approval.status = "cancelled"
+        draft.version = 2
+        draft.text = "Sabah 08:30'da açılıyoruz."
     db_session.flush()
 
     mock_tg = MockTelegramHandler()
@@ -881,10 +895,18 @@ def test_stale_approval_subject_edited_rejected(
     )
     res = process_update(db_session, clock, update, client=tg_client)
 
-    assert res.action == "approval_stale"
+    expected_action, expected_text = {
+        "edited": ("approval_stale", "içeriği değişti / Approval stale"),
+        "cancelled": ("approval_unavailable", "artık geçerli değil"),
+        "decided_in_app": ("approval_already_decided", "zaten karara bağlandı"),
+    }[change]
+    assert res.action == expected_action
     answer_calls = [c for c in mock_tg.calls if c["api_method"] == "answerCallbackQuery"]
     assert len(answer_calls) >= 1
-    assert "içeriği değişti / Approval stale" in answer_calls[-1]["body"]["text"]
+    assert expected_text in answer_calls[-1]["body"]["text"]
+    assert "CONFLICT_STATE" not in answer_calls[-1]["body"]["text"]
+    edit = next(c for c in mock_tg.calls if c["api_method"] == "editMessageReplyMarkup")
+    assert edit["body"]["reply_markup"] == {"inline_keyboard": []}
     assert answer_calls[-1]["body"]["show_alert"] is True
 
 
@@ -893,9 +915,11 @@ def test_stale_approval_subject_edited_rejected(
 # =============================================================================
 
 
+@pytest.mark.parametrize("locale", ["tr", "en"])
 def test_owner_question_delivery_and_answer_round_trip(
     db_session: Session,
     clock: FrozenClock,
+    locale: str,
 ) -> None:
     """Owner question delivered to Telegram and answered via inbound text (ADR-024)."""
     ws, owner, link = _setup_linked_owner(db_session, clock, channel_user_id="99908")
@@ -1042,7 +1066,7 @@ def test_owner_question_delivery_and_answer_round_trip(
         channel_user_id=link.channel_user_id,
         channel_chat_id=link.channel_chat_id,
         channel_username=link.channel_username,
-        ui_locale="tr",
+        ui_locale=locale,
         timezone=ws.timezone,
     )
 
@@ -1050,18 +1074,57 @@ def test_owner_question_delivery_and_answer_round_trip(
     assert del_res.success is True
 
     sent_text = mock_tg.calls[0]["body"]["text"]
-    assert "Asistanınız Bilgi Bekliyor" in sent_text
+    heading = "Asistanınız Bilgi Bekliyor" if locale == "tr" else "Your Assistant Needs Information"
+    assert heading in sent_text
     assert "Yarın saat 14:00 manikür için müsait mi?" in sent_text
-    assert "Müsaitlik / Randevu" in sent_text
-    assert "Bu mesaja yanıt vererek" in sent_text
+    if locale == "tr":
+        assert "Müsaitlik / Randevu" in sent_text
+        assert "Yanıtla (Reply)" in sent_text
+        assert f"cevap Q-{str(q.id)[:8]}:" in sent_text
+    else:
+        assert "<b>Reply</b>" in sent_text
+        assert f"answer Q-{str(q.id)[:8]}:" in sent_text
+    question_button = mock_tg.calls[0]["body"]["reply_markup"]["inline_keyboard"][0][0]
+    assert question_button["url"].endswith(
+        f"/w/{ws.id}/more/agent/questions/{q.id}?account={social.id}"
+    )
+
+    # The linked staff member may read the card but cannot author an answer.
+    from app.identity.models import WorkspaceMember
+
+    member = db_session.scalar(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == ws.id,
+            WorkspaceMember.user_id == owner.id,
+        )
+    )
+    assert member is not None
+    member.role = "staff"
+    db_session.flush()
+    staff_update = _make_text_update(
+        update_id=302,
+        text=f"cevap Q-{str(q.id)[:8]}: Hafta içi gelebilirsiniz.",
+        user_id=int(link.channel_user_id),
+        chat_id=int(link.channel_chat_id),
+    )
+    forbidden = process_update(db_session, clock, staff_update, client=tg_client)
+    assert (forbidden.status, forbidden.error) == ("processed", "FORBIDDEN")
+    assert "yetkiniz yok" in mock_tg.calls[-1]["body"]["text"]
+    db_session.refresh(q)
+    assert q.state == "pending" and q.answer_id is None
+    member.role = "owner"
+    db_session.flush()
 
     # Owner responds via Telegram
     reply_payload = _make_text_update(
         update_id=301,
-        text="Evet, yarın 14:00 manikür için uygundur.",
+        text=f"cevap Q-{str(q.id)[:8]}: Evet, yarın 14:00 manikür için uygundur.",
         user_id=int(link.channel_user_id),
         chat_id=int(link.channel_chat_id),
     )
+    if locale == "en":
+        reply_payload["message"]["text"] = "Evet, yarın 14:00 manikür için uygundur."
+        reply_payload["message"]["reply_to_message"] = {"text": sent_text}
     proc_res = process_update(db_session, clock, reply_payload, client=tg_client)
 
     assert proc_res.status == "processed"

@@ -64,6 +64,7 @@ from app.notifications.delivery_ledger import (
 )
 from app.notifications.delivery_policy import (
     IMMEDIATE_TYPES,
+    QUIET_HOURS_DEFERRED_TYPES,
     QUIET_HOURS_TYPES,
     ROUTINE_INFO_TYPES,
     evaluate_delivery_policy,
@@ -211,9 +212,15 @@ def test_every_telegram_type_delivers_during_daytime_and_respects_quiet_hours(
     if spec.severity == "critical" or notif_type == "account.needs_reauth":
         assert night_decision.should_deliver is True
         assert night_decision.bypassed_quiet_hours is True
+    elif notif_type in QUIET_HOURS_DEFERRED_TYPES:
+        # A decision someone is waiting for is held until quiet hours end, not dropped (W1-S2).
+        assert night_decision.should_deliver is True
+        assert night_decision.status == "pending"
+        assert night_decision.deliver_at == datetime(2026, 11, 20, 5, 0, tzinfo=UTC)
     else:
         assert night_decision.should_deliver is False
         assert night_decision.status == "skipped_quiet_hours"
+        assert night_decision.digest_at == datetime(2026, 11, 20, 5, 0, tzinfo=UTC)
 
 
 # =============================================================================

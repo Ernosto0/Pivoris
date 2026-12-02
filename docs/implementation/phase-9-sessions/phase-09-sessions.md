@@ -373,7 +373,7 @@ Before starting each session, read this document, the specific session brief bel
 - Execute and verify the four canonical Phase 9 Acceptance Criteria:
   - **AC-1:** A linked owner receives an `approval.requested` message for a reply draft with exact text, approves with a button, and the reply is sent. A second press reports "already decided".
   - **AC-2:** "Bugün kaç DM geldi?" in Telegram returns the same number as the web report.
-  - **AC-3:** Sending a photo with "bu story'yi 19:00'da paylaş" creates a story draft with that media and a schedule proposal requiring explicit approval (never auto-scheduled from free text).
+  - **AC-3:** Sending a photo answers with story/post buttons and then time buttons; choosing a story and a time creates a story with that media and a pending approval (never auto-scheduled from free text). *Superseded 2026-12-02 (Telegram owner channel improvements, Wave 1 S1): the original criterion created the draft straight from the caption, which failed for every captioned story and reported a false success.*
   - **AC-4:** No core module imports the Telegram adapter except the channel registry.
 - Provide the optional live Telegram bot probe harness (`tests/contract/test_telegram_live.py`):
   - Marked with `@pytest.mark.telegram_live`, skipped by default in CI unless `TELEGRAM_LIVE_BOT_TOKEN` and `TELEGRAM_LIVE_CHAT_ID` are set.
