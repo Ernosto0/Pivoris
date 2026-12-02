@@ -426,4 +426,12 @@ The business owner must know how to pause, override, or immediately disconnect P
 ### Contingency Runbook C: Emergency Operator Escalation
 - **Emergency Contact:** `ops@pivoris.com` / WhatsApp Destek: `+90 (5XX) XXX XX XX`.
 - **Pilot SLA:** 15-minute response time during business hours (08:00 – 22:00 TRT).
-- **Incident Inspection:** Check **Daha fazla -> Sistem durumu** first. On the server, run `python -m app.cli check-config` and `python -m app.cli migration-status`.
+- **Incident Inspection:** Check **Daha fazla -> Sistem durumu** first. On the server, run `python -m app.cli check-config`, `python -m app.cli migration-status`, or `python -m app.cli system-health --slug <slug>` for full operator diagnostics.
+
+### Contingency Runbook D: Resetting a Demo Workspace (`demo-reset`)
+- **When to run:** Before a customer or investor demo when a `is_demo` workspace (such as `golkent-fitness` or `harbor-cafe`) has stale 24-hour conversation windows or needs a clean slate. Non-demo customer workspaces are refused. Works in production without enabling `DEMO_TOOLS_ENABLED` or running `seed`.
+- **Command (on the API host / SSH):**
+  ```bash
+  python -m app.cli demo-reset --slug golkent-fitness
+  ```
+- **Important:** Resetting assigns the workspace a **new UUID** and prints the new `/w/<id>` URL. Any browser tab still open on the previous workspace UUID will return `404` and must reload from the workspace picker or the printed URL.

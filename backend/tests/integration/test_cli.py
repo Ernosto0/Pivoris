@@ -149,3 +149,46 @@ def test_unknown_command_is_a_usage_error() -> None:
     with pytest.raises(SystemExit) as info:
         main(["frobnicate"])
     assert info.value.code == 2
+
+
+@pytest.mark.commits
+def test_demo_reset_command_resets_demo_workspace_and_refuses_non_demo(
+    session_factory: sessionmaker[Session],
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic import SecretStr
+
+    from app.core.clock import SystemClock
+    from app.demo.seed import seed
+    from app.identity.models import Workspace
+    from tests.factories import create_workspace
+
+    seed_settings = settings.model_copy(update={"demo_password": SecretStr("demo-password")})
+    seed(session_factory, SystemClock(), seed_settings)
+    with session_factory() as session:
+        real_ws = create_workspace(session, slug="real-studio", name="Real Studio", is_demo=False)
+        old_demo = session.scalars(
+            select(Workspace).where(Workspace.slug == "golkent-fitness")
+        ).one()
+        old_id = old_demo.id
+        session.commit()
+        assert real_ws.is_demo is False
+
+    monkeypatch.setattr("app.cli.get_session_factory", lambda: session_factory)
+    monkeypatch.setattr("app.cli.get_settings", lambda: seed_settings)
+
+    assert main(["demo-reset", "--slug", "real-studio"]) == 1
+    assert "error: FORBIDDEN" in capsys.readouterr().err
+
+    assert main(["demo-reset", "--slug", "golkent-fitness"]) == 0
+    out = capsys.readouterr().out
+    with session_factory() as session:
+        new_demo = session.scalars(
+            select(Workspace).where(Workspace.slug == "golkent-fitness")
+        ).one()
+        assert new_demo.id != old_id
+        assert session.get(Workspace, old_id) is None
+    assert str(new_demo.id) in out
+    assert f"/w/{new_demo.id}" in out

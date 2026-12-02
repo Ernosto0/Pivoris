@@ -67,7 +67,7 @@ def test_reset_recreates_the_workspace_with_a_new_id(
         sim_before = {t: sim_count(session, t) for t in SIM_TABLES}
         old_sim = {t: sim_count(session, t, account_ids) for t in SIM_TABLES}
     media_root = seed_settings.media_root
-    assert len(media_files(media_root, old)) == 2  # one upload per history post
+    assert len(media_files(media_root, old)) == 3  # two history posts + one upcoming scheduled post
     assert old_sim["sim_inbound_messages"] > 0 and old_sim["sim_published_media"] == 1
     harbor_before = row_ids(seeded, ids["harbor-cafe"])
     other_before = row_ids(seeded, ids["other-workspace"])
@@ -134,7 +134,7 @@ def test_reset_recreates_the_workspace_with_a_new_id(
 
     # Media: the old files are gone, the new history wrote its own.
     assert media_files(media_root, old) == []
-    assert len(media_files(media_root, new)) == 2
+    assert len(media_files(media_root, new)) == 3
     # History present: yesterday's report for the new workspace, same numbers.
     values = {k: v["value"] for k, v in stored_report(seeded, new).metrics.items()}
     assert all(values[k] == v for k, v in YESTERDAY_REPORT.items())
@@ -225,11 +225,11 @@ def test_seed_reset_removes_the_media_files_of_the_old_workspaces(
 ) -> None:
     old = workspace_ids(seeded)
     root = seed_settings.media_root
-    assert all(len(media_files(root, old[s])) == 2 for s in STUDIOS)
+    assert all(len(media_files(root, old[s])) == 3 for s in STUDIOS)
 
     seed(seeded, clock, seed_settings, reset=True)
 
     new = workspace_ids(seeded)
     assert all(media_files(root, old[s]) == [] for s in STUDIOS)
-    assert all(len(media_files(root, new[s])) == 2 for s in STUDIOS)
+    assert all(len(media_files(root, new[s])) == 3 for s in STUDIOS)
     assert all(new[s] != old[s] for s in STUDIOS)

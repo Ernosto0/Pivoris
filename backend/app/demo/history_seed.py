@@ -23,6 +23,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.agent.control import ControllerChange, change_controller
+from app.agent.models import AccountAgent
 from app.approvals import service as approvals_service
 from app.approvals.models import Approval
 from app.content import media as content_media
@@ -35,6 +37,7 @@ from app.demo import simulator
 from app.identity import service as identity_service
 from app.identity.models import User, Workspace, WorkspaceMember
 from app.inbox.models import Conversation, Message, ReplyDraft
+from app.integrations.instagram import queries as instagram_queries
 from app.integrations.instagram.models import SimFailureRule
 from app.integrations.storage.registry import get_media_storage
 from app.jobs.testing import run_due_jobs
@@ -73,6 +76,24 @@ STUDIO_HISTORY: dict[str, tuple[tuple[str, str, str], ...]] = {
 STUDIO_POSTS: dict[str, tuple[str, str]] = {
     "golkent-fitness": ("Yeni haftaya hazırız!", "Bugün harika bir gün!"),
     "harbor-cafe": ("Fresh morning croissants just out of the oven!", "See you for coffee today!"),
+}
+
+STUDIO_SCHEDULED_POSTS: dict[str, str] = {
+    "golkent-fitness": "Yarın akşam reformer pilates dersimize bekliyoruz!",
+    "harbor-cafe": "Weekend brunch table reservations are open!",
+}
+
+STUDIO_RECENT_CONVERSATIONS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "golkent-fitness": (
+        ("Selin", "Deneme dersi için nasıl kayıt olabilirim?", "leave"),
+        ("Emre", "Cumartesi saat kaçta açıksınız?", "approve"),
+        ("Deniz", "Reformer 8 seanslık paket ne kadar?", "escalate"),
+    ),
+    "harbor-cafe": (
+        ("Clara", "Do you have vegan breakfast options?", "leave"),
+        ("Oliver", "What time do you close on Sundays?", "approve"),
+        ("Lucas", "Can I reserve a table for Saturday morning?", "escalate"),
+    ),
 }
 
 STEP = timedelta(minutes=30)
@@ -233,6 +254,75 @@ def _publish_post(
     )
 
 
+def _schedule_upcoming_post(
+    factory: sessionmaker[Session],
+    clock: FrozenClock,
+    settings: Settings,
+    workspace: Workspace,
+    owner: User,
+    caption: str,
+) -> None:
+    """Create one scheduled simulated post in the coming days."""
+    ctx = identity_service.workspace_context(workspace, ActorRef.user(owner.id), "owner")
+    storage = get_media_storage(settings, clock)
+    target = (clock.now() + timedelta(days=2)).astimezone(ZoneInfo(workspace.timezone))
+    with factory() as session:
+        with FEED_SAMPLE.open("rb") as handle:
+            asset = content_media.ingest(
+                session, clock, settings, storage, ctx, handle, "feed-sample.jpg", "image/jpeg"
+            )
+        item, _ = content_service.create_draft(
+            session,
+            clock,
+            ctx,
+            content_type="feed_image",
+            title="Planlı paylaşım" if workspace.default_locale == "tr" else "Planned post",
+            caption=caption,
+            media_asset_id=asset.id,
+        )
+        content_service.submit(
+            session,
+            clock,
+            settings,
+            ctx,
+            item.id,
+            schedule=ScheduleRequest(
+                local_date=target.date(),
+                local_time="18:00",
+            ),
+            self_approve=True,
+            expected_version=item.version,
+        )
+        session.commit()
+
+
+def _activate_demo_agent(session: Session, clock: Clock, workspace: Workspace, owner: User) -> None:
+    """Ensure the demo workspace's assistant is active in ``agent`` mode."""
+    account = instagram_queries.get_active_for_workspace(session, workspace.id)
+    if account is None:
+        return
+    agent = session.scalar(
+        select(AccountAgent).where(
+            AccountAgent.workspace_id == workspace.id,
+            AccountAgent.social_account_id == account.id,
+        )
+    )
+    if agent is None or (agent.controller_mode == "agent" and agent.state == "active"):
+        return
+    ctx = identity_service.workspace_context(workspace, ActorRef.user(owner.id), "owner")
+    change_controller(
+        session,
+        clock,
+        ctx,
+        account.id,
+        ControllerChange(
+            expected_config_version=agent.config_version,
+            client_request_id=uuid.uuid4(),
+            mode="agent",
+        ),
+    )
+
+
 def _backdate_conversations(session: Session, workspace_id: uuid.UUID) -> None:
     """``conversations.created_at`` is stamped by the database (``now()``), not by the injected
     clock, so the frozen-clock history would read "created today". Set it to the first message,
@@ -327,6 +417,28 @@ def _build_history(
         _backdate_conversations(session, workspace.id)
         ctx = identity_service.workspace_context(workspace, SEED_ACTOR, None)
         reporting_service.generate_daily_report(session, clock, ctx, yesterday, scheduled=False)
+        session.commit()
+
+    # Recent live conversations (inside the 24h window at reset time), one scheduled post
+    # ahead, and the account assistant in its active state so the demo looks alive right away.
+    recent_start = now - timedelta(hours=3)
+    recent_clock = FrozenClock(recent_start)
+    for alias, text, outcome in STUDIO_RECENT_CONVERSATIONS[workspace.slug]:
+        _deliver_and_draft(factory, recent_clock, settings, workspace.id, alias, text)
+        if outcome == "approve":
+            _approve_open_draft(factory, recent_clock, workspace.id, owner, alias)
+        recent_clock.advance(timedelta(minutes=35))
+
+    _schedule_upcoming_post(
+        factory,
+        recent_clock,
+        settings,
+        workspace,
+        owner,
+        STUDIO_SCHEDULED_POSTS[workspace.slug],
+    )
+    with factory() as session:
+        _activate_demo_agent(session, recent_clock, workspace, owner)
         session.commit()
 
 

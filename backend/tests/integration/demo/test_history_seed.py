@@ -100,7 +100,12 @@ def test_history_leaves_no_queued_jobs_and_all_ledger_rows_settled(seeded: Sessi
     with seeded() as session:
         open_jobs = session.scalars(select(Job).where(Job.status.in_(("queued", "running")))).all()
         statuses = {r[0] for r in session.execute(text("select distinct status from operations"))}
-    assert [j.job_type for j in open_jobs] == []
+    assert sorted(j.job_type for j in open_jobs) == [
+        "agent_cleanup_approvals",
+        "agent_cleanup_approvals",
+        "publish_content",
+        "publish_content",
+    ]
     assert statuses == {"succeeded", "failed"}  # 4 sends + 1 publish ok; 1 publish failed
 
 
@@ -119,7 +124,7 @@ def test_seed_twice_adds_the_history_once(
     seed(seeded, clock, seed_settings)
     seed(seeded, clock, seed_settings)
     assert counts() == before
-    assert before["conversations"] == 12
+    assert before["conversations"] == 18
     assert before["daily_reports"] == 2
 
 
@@ -153,4 +158,52 @@ def test_nothing_of_the_history_is_visible_to_a_worker_until_it_is_complete(
         unfinished = session.scalar(
             select(func.count()).select_from(Job).where(Job.status != "succeeded")
         )
-    assert unfinished == 0
+    assert unfinished == 4
+
+
+def test_demo_seed_includes_open_windows_scheduled_post_and_active_agent(
+    seeded: SessionFactory, clock: FrozenClock
+) -> None:
+    from datetime import timedelta
+
+    from app.agent.models import AccountAgent
+    from app.content.models import ContentItem
+    from app.inbox.models import Conversation, ReplyDraft
+
+    ids = workspace_ids(seeded)
+    now = clock.now()
+    with seeded() as session:
+        for slug in STUDIOS:
+            wid = ids[slug]
+            open_convos = session.scalars(
+                select(Conversation).where(
+                    Conversation.workspace_id == wid,
+                    Conversation.last_inbound_at > now - timedelta(hours=24),
+                )
+            ).all()
+            assert len(open_convos) >= 1
+            assert all(c.is_simulated for c in open_convos)
+
+            pending_drafts = session.scalars(
+                select(ReplyDraft).where(
+                    ReplyDraft.workspace_id == wid,
+                    ReplyDraft.status == "pending_approval",
+                )
+            ).all()
+            assert len(pending_drafts) >= 1
+            assert all(d.is_simulated for d in pending_drafts)
+
+            scheduled = session.scalars(
+                select(ContentItem).where(
+                    ContentItem.workspace_id == wid,
+                    ContentItem.status == "scheduled",
+                    ContentItem.scheduled_at > now,
+                )
+            ).all()
+            assert len(scheduled) == 1
+            assert scheduled[0].is_simulated is True
+
+            agent = session.scalar(select(AccountAgent).where(AccountAgent.workspace_id == wid))
+            assert agent is not None
+            assert agent.controller_mode == "agent"
+            assert agent.state == "active"

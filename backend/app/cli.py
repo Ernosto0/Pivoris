@@ -422,6 +422,28 @@ def cmd_telegram_poll(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_demo_reset(args: argparse.Namespace) -> int:
+    """Operator-only reset of one named ``is_demo`` workspace, safe without ``seed``."""
+    from app.demo.reset import reset_workspace
+
+    settings = get_settings()
+    try:
+        new_id = reset_workspace(
+            get_session_factory(),
+            SystemClock(),
+            settings,
+            slug=args.slug,
+        )
+    except AppError as exc:
+        print(f"error: {exc.code}", file=sys.stderr)
+        return 1
+    base = settings.frontend_origin.rstrip("/")
+    print(f"Reset demo workspace {args.slug!r}")
+    print(f"Workspace ID: {new_id}")
+    print(f"URL:          {base}/w/{new_id}")
+    return 0
+
+
 def cmd_system_health(args: argparse.Namespace) -> int:
     """Operator-only diagnostic view of 24-hour system health (webhooks, AI units/cost, jobs)."""
     from app.core.context import ActorRef
@@ -484,6 +506,13 @@ def build_parser() -> argparse.ArgumentParser:
         "generate-vapid-keys", help="print a new Web Push (VAPID) key pair as .env lines"
     )
     p_vapid.set_defaults(func=cmd_generate_vapid_keys)
+
+    p_demo = sub.add_parser(
+        "demo-reset",
+        help="reset one named is_demo workspace (refuses non-demo workspaces; works in production)",
+    )
+    p_demo.add_argument("--slug", required=True, help="demo workspace slug, e.g. golkent-fitness")
+    p_demo.set_defaults(func=cmd_demo_reset)
 
     p_health = sub.add_parser(
         "system-health",
