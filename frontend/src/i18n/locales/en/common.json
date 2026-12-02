@@ -191,6 +191,8 @@
       "fullReportsLink": "View full reports",
       "account": "Instagram account",
       "partial": "Incomplete history: {{current}} of {{days}} days available; previous period {{previous}} of {{days}} days. Totals and comparisons appear when their history is complete.",
+      "collecting": "Instagram data is being collected.",
+      "collectingReadyOn": "Instagram data is being collected. Your first 7-day summary will be ready on {{date}}.",
       "date": "Date"
     },
     "attention": {
@@ -900,7 +902,7 @@
   },
   "systemHealth": {
     "title": "System health",
-    "intro": "What happened in the background over the last 24 hours. Only numbers and error codes are shown, never message text.",
+    "intro": "Your Instagram connection, recent sending problems, and queued work.",
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
     "generatedAt": "Updated: {{time}}",
@@ -937,6 +939,9 @@
       "queued": "Waiting in the queue",
       "oldest": "Oldest waiting",
       "oldestNone": "Nothing waiting",
+      "queuedPlain_zero": "No work waiting in the queue.",
+      "queuedPlain_one": "{{count}} item waiting in the queue.",
+      "queuedPlain_other": "{{count}} items waiting in the queue.",
       "dead": "Given up on (24 hours)",
       "minutes": "{{count}} min",
       "seconds": "{{count}} s",

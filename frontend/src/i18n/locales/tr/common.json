@@ -191,6 +191,8 @@
       "fullReportsLink": "Tüm raporları gör",
       "account": "Instagram hesabı",
       "partial": "Eksik geçmiş: {{days}} günün {{current}} günü mevcut; önceki dönemde {{days}} günün {{previous}} günü mevcut. Toplamlar ve karşılaştırmalar, geçmişleri tamamlandığında gösterilir.",
+      "collecting": "Instagram verileri toplanıyor.",
+      "collectingReadyOn": "Instagram verileri toplanıyor. İlk 7 günlük özet {{date}} tarihinde hazır olur.",
       "date": "Tarih"
     },
     "attention": {
@@ -900,7 +902,7 @@
   },
   "systemHealth": {
     "title": "Sistem durumu",
-    "intro": "Son 24 saatte arka planda neler oldu. Yalnızca sayılar ve hata kodları gösterilir; mesaj metni yoktur.",
+    "intro": "Instagram bağlantınız, son gönderme sorunları ve bekleyen işler.",
     "refresh": "Yenile",
     "refreshing": "Yenileniyor…",
     "generatedAt": "Güncellendi: {{time}}",
@@ -937,6 +939,9 @@
       "queued": "Sırada bekleyen",
       "oldest": "En eski bekleyen",
       "oldestNone": "Bekleyen yok",
+      "queuedPlain_zero": "Sırada bekleyen iş yok.",
+      "queuedPlain_one": "Sırada {{count}} iş var.",
+      "queuedPlain_other": "Sırada {{count}} iş var.",
       "dead": "Vazgeçilen (24 saat)",
       "minutes": "{{count}} dk",
       "seconds": "{{count}} sn",

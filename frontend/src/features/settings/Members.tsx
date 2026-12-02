@@ -78,7 +78,7 @@ export function Members() {
                   <p className="text-xs text-secondary break-all">{member.email}</p>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  {owner ? (
+                  {owner && member.user_id !== me.data?.user.id ? (
                     <select
                       aria-label={t("members.changeRole")}
                       data-testid={`role-select-${member.user_id}`}
@@ -103,7 +103,7 @@ export function Members() {
                       {t(`workspaces.role.${member.role}`)}
                     </span>
                   )}
-                  {owner ? (
+                  {owner && member.user_id !== me.data?.user.id ? (
                     <Button variant="secondary" onClick={() => setRemoving(member)}>
                       {t("members.remove")}
                     </Button>

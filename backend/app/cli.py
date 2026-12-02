@@ -422,6 +422,23 @@ def cmd_telegram_poll(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_system_health(args: argparse.Namespace) -> int:
+    """Operator-only diagnostic view of 24-hour system health (webhooks, AI units/cost, jobs)."""
+    from app.core.context import ActorRef
+    from app.operations import system_health
+
+    settings = get_settings()
+    with get_session_factory()() as session:
+        workspace = identity_repo.get_workspace_by_slug(session, args.slug)
+        if workspace is None:
+            print(f"error: workspace not found: {args.slug}", file=sys.stderr)
+            return 1
+        ctx = service.workspace_context(workspace, ActorRef.system("cli"), "owner")
+        report = system_health.build(session, SystemClock(), settings, ctx)
+    print(report.model_dump_json(indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="Pivoris commands")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -467,6 +484,13 @@ def build_parser() -> argparse.ArgumentParser:
         "generate-vapid-keys", help="print a new Web Push (VAPID) key pair as .env lines"
     )
     p_vapid.set_defaults(func=cmd_generate_vapid_keys)
+
+    p_health = sub.add_parser(
+        "system-health",
+        help="print 24-hour operator system health JSON (webhooks, AI units/cost, jobs)",
+    )
+    p_health.add_argument("--slug", required=True, help="workspace slug, e.g. golkent-fitness")
+    p_health.set_defaults(func=cmd_system_health)
 
     p_api = sub.add_parser("export-openapi", help="print the OpenAPI document as JSON")
     p_api.add_argument("-o", "--output", help="write UTF-8 to this file instead of stdout")

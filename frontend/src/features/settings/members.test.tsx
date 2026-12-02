@@ -44,7 +44,7 @@ function routes(
 const PAGE = (ws: string) => `/w/${ws}/more/settings/members`;
 
 describe("the members screen", () => {
-  it("lists members with their roles", async () => {
+  it("lists members with their roles and shows current user's role as plain text without remove", async () => {
     mockApi(
       routes(WS_GOLKENT, () => [member(), member({ user_id: STAFF_ID, display_name: "Ayşe", role: "staff", email: "staff@demo.local" })], () => []),
     );
@@ -52,8 +52,10 @@ describe("the members screen", () => {
 
     expect(await screen.findByText("Demo Sahip")).toBeInTheDocument();
     expect(screen.getByText("Ayşe")).toBeInTheDocument();
-    // The owner sees a role select for every member.
-    expect(screen.getByTestId(`role-select-${OWNER_ID}`)).toHaveValue("owner");
+    expect(screen.queryByTestId(`role-select-${OWNER_ID}`)).toBeNull();
+    const ownRow = screen.getByText("Demo Sahip").closest("li") as HTMLElement;
+    expect(within(ownRow).getByText("Sahip")).toBeInTheDocument();
+    expect(within(ownRow).queryByRole("button", { name: "Üyeyi çıkar" })).toBeNull();
     expect(screen.getByTestId(`role-select-${STAFF_ID}`)).toHaveValue("staff");
   });
 
@@ -78,16 +80,16 @@ describe("the members screen", () => {
     expect(requests.find((r) => r.method === "PATCH")!.body).toEqual({ role: "manager" });
   });
 
-  it("shows the last-owner error text when the owner demotes the only owner", async () => {
+  it("shows the last-owner error text when the owner demotes the last remaining other owner", async () => {
     mockApi(
-      routes(WS_GOLKENT, () => [member()], () => [], {
-        [`PATCH /api/v1/workspaces/${WS_GOLKENT}/members/${OWNER_ID}`]: () => problem(409, "LAST_OWNER_REQUIRED"),
+      routes(WS_GOLKENT, () => [member(), member({ user_id: STAFF_ID, display_name: "Diğer Sahip", role: "owner", email: "owner2@demo.local" })], () => [], {
+        [`PATCH /api/v1/workspaces/${WS_GOLKENT}/members/${STAFF_ID}`]: () => problem(409, "LAST_OWNER_REQUIRED"),
       }),
     );
     renderApp(PAGE(WS_GOLKENT));
     const user = userEvent.setup();
 
-    await user.selectOptions(await screen.findByTestId(`role-select-${OWNER_ID}`), "manager");
+    await user.selectOptions(await screen.findByTestId(`role-select-${STAFF_ID}`), "manager");
 
     expect(await screen.findByText("Çalışma alanında en az bir sahip kalmalı.")).toBeInTheDocument();
   });

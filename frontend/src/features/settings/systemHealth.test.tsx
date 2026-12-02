@@ -78,7 +78,7 @@ function routes(current: () => Response, extra: Record<string, () => Response> =
 }
 
 describe("the system health screen", () => {
-  it("shows every section with the numbers of the response", async () => {
+  it("shows connection status, recent failures with fix links, and queued work without operator metrics", async () => {
     mockApi(routes(() => json(health())));
     renderApp(PAGE);
 
@@ -88,26 +88,21 @@ describe("the system health screen", () => {
     expect(within(accounts).getByTestId("simulated-badge")).toBeInTheDocument();
     expect(within(accounts).getByText(/13:30/)).toBeInTheDocument(); // degraded_until, Istanbul time
 
-    const operations = screen.getByTestId("health-operations");
-    expect(within(operations).getByTestId("op-count-send_reply-succeeded")).toHaveTextContent("12");
-    expect(within(operations).getByTestId("op-count-send_reply-failed")).toHaveTextContent("2");
-    expect(within(operations).getByTestId("op-count-publish_content-outcome_unknown")).toHaveTextContent("1");
-    expect(within(operations).getByText("Yanıt gönderme · başarılı")).toBeInTheDocument();
-    expect(within(operations).getByText("Gönderi yayınlama · kontrol ediliyor")).toBeInTheDocument();
+    const failure = within(screen.getByTestId("health-operations")).getByTestId("health-failure");
+    expect(failure).toHaveTextContent("Yanıt gönderme · başarısız");
+    expect(failure).toHaveTextContent("Instagram yavaşlamamızı istedi.");
+    expect(within(failure).getByRole("link", { name: "Gelen kutusu" })).toHaveAttribute(
+      "href",
+      `/w/${WS_GOLKENT}/inbox?attention=failed`,
+    );
 
-    expect(screen.getByTestId("jobs-queued")).toHaveTextContent("3");
+    expect(screen.getByTestId("jobs-queued")).toHaveTextContent("Sırada 3 iş var.");
     expect(screen.getByTestId("jobs-oldest")).toHaveTextContent("5 dk");
-    expect(screen.getByTestId("jobs-dead")).toHaveTextContent("1");
 
-    expect(screen.getByTestId("webhooks-received")).toHaveTextContent("40");
-    expect(screen.getByTestId("webhooks-ignored")).toHaveTextContent("2");
-    expect(screen.getByTestId("webhooks-failed")).toHaveTextContent("1");
-
-    expect(screen.getByTestId("ai-total")).toHaveTextContent("10");
-    expect(screen.getByTestId("ai-failed")).toHaveTextContent("2");
-    expect(screen.getByTestId("ai-failure-rate")).toHaveTextContent("%20");
-    expect(screen.getByTestId("ai-cost")).toHaveTextContent("$0,0123");
-    expect(screen.getByTestId("ai-budget")).toHaveTextContent("10 / 500");
+    // Operator-only metrics are not shown in the customer UI.
+    expect(screen.queryByTestId("health-webhooks")).toBeNull();
+    expect(screen.queryByTestId("health-ai")).toBeNull();
+    expect(screen.queryByText(/Fiyat tablosu yok/)).toBeNull();
   });
 
   it("renders error codes through the catalog and never shows a raw code as the explanation", async () => {
@@ -121,15 +116,6 @@ describe("the system health screen", () => {
     expect(failure).toHaveTextContent("Yanıt gönderme · başarısız");
     expect(failure).toHaveTextContent("Instagram yavaşlamamızı istedi.");
     expect(failure).not.toHaveTextContent("PROVIDER_RATE_LIMITED");
-  });
-
-  it("labels the signature counter as system-wide and shows it (AC-G4)", async () => {
-    mockApi(routes(() => json(health())));
-    renderApp(PAGE);
-    const webhooks = await screen.findByTestId("health-webhooks");
-    expect(within(webhooks).getByTestId("webhooks-signature")).toHaveTextContent("7");
-    expect(within(webhooks).getByText("Geçersiz imzalı bildirim (tüm sistem)")).toBeInTheDocument();
-    expect(within(webhooks).getByText(/tüm sistemi kapsar/)).toBeInTheDocument();
   });
 
   it("says so when there is nothing to report", async () => {
@@ -158,11 +144,8 @@ describe("the system health screen", () => {
     );
     renderApp(PAGE);
     expect(await screen.findByText("Bağlı hesap yok.")).toBeInTheDocument();
-    expect(screen.getByText("Son 24 saatte işlem yok.")).toBeInTheDocument();
     expect(screen.getByText("Son 24 saatte sorun yok.")).toBeInTheDocument();
-    expect(screen.getByTestId("jobs-oldest")).toHaveTextContent("Bekleyen yok");
-    expect(screen.getByText("Son 24 saatte yapay zeka çalışması yok.")).toBeInTheDocument();
-    expect(screen.getByTestId("ai-cost")).toHaveTextContent("Fiyat tablosu yok");
+    expect(screen.getByTestId("jobs-queued")).toHaveTextContent("Sırada bekleyen iş yok.");
   });
 
   it("refreshes on demand", async () => {
@@ -171,12 +154,12 @@ describe("the system health screen", () => {
       routes(() => json(health({ jobs: { queued, oldest_queued_age_seconds: 60, dead_24h: 0 } }))),
     );
     renderApp(PAGE);
-    expect(await screen.findByTestId("jobs-queued")).toHaveTextContent("3");
+    expect(await screen.findByTestId("jobs-queued")).toHaveTextContent("Sırada 3 iş var.");
 
     queued = 9;
     await userEvent.setup().click(screen.getByRole("button", { name: "Yenile" }));
 
-    await waitFor(() => expect(screen.getByTestId("jobs-queued")).toHaveTextContent("9"));
+    await waitFor(() => expect(screen.getByTestId("jobs-queued")).toHaveTextContent("Sırada 9 iş var."));
     expect(requests.filter((r) => r.path.endsWith("/system-health"))).toHaveLength(2);
   });
 

@@ -831,4 +831,19 @@ describe("Home: production failure regressions", () => {
     expect(within(card).queryByText("+100%")).toBeNull();
     expect(within(within(card).getByTestId("insights-kpis")).queryByText("0")).toBeNull();
   });
+
+  it("shows one collecting-data state instead of empty zero tiles when partial history has 0 data", async () => {
+    mockApi(routes({ ...zeroReport(), ...accounts(account), [`GET ${agentUrl}`]: () => json(HEALTHY_AGENT),
+      [`GET ${BASE}/accounts/${account.id}/insights/summary`]: () => json({ account_id: account.id,
+        range: "7d", status: "partial", current_days_covered: 0, previous_days_covered: 0,
+        updated_at: null, reach: null, views: null, interactions: null, reach_delta_pct: null,
+        views_delta_pct: null, interactions_delta_pct: null, follower_count: null,
+        follower_delta: null, sparkline: [], is_simulated: false }),
+    }));
+    renderApp(`/w/${WS_GOLKENT}`);
+    const card = await screen.findByTestId("insights-performance-card");
+    expect(await within(card).findByTestId("insights-collecting")).toHaveTextContent("Instagram verileri toplanıyor.");
+    expect(within(card).queryByTestId("insights-partial")).toBeNull();
+    expect(within(card).queryByTestId("insights-kpis")).toBeNull();
+  });
 });

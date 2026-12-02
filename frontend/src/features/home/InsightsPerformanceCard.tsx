@@ -321,46 +321,61 @@ export function InsightsPerformanceCard({
       { key: "views", label: t("home.insights.views"), value: summary?.views, delta: summary?.views_delta_pct },
       { key: "interactions", label: t("home.insights.interactions"), value: summary?.interactions, delta: summary?.interactions_delta_pct },
     ];
-    body = (
-      <div className="flex flex-col gap-4">
-        {summary?.status === "partial" ? (
-          <p role="status" data-testid="insights-partial" className="flex items-start gap-2 text-xs leading-5 text-secondary">
-            <InfoIcon aria-hidden="true" className="mt-0.5 shrink-0 text-sm text-info" />
-            <span>{t("home.insights.partial", { current: summary.current_days_covered, previous: summary.previous_days_covered, days })}</span>
-          </p>
-        ) : null}
-        <div className="grid gap-5 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] @2xl:gap-10">
-          <div className="flex flex-col gap-3">
-            <div data-testid="insights-kpis" className="grid grid-cols-3 gap-3 @2xl:flex @2xl:flex-col @2xl:gap-0 @2xl:divide-y @2xl:divide-border">
-              {kpis.map((kpi) => (
-                <Kpi
-                  key={kpi.key}
-                  label={kpi.label}
-                  value={formatNumber(kpi.value)}
-                  missing={kpi.value == null}
-                  delta={<DeltaPill delta={kpi.delta} range={range} />}
-                />
-              ))}
-            </div>
-            {summary?.follower_count !== null && summary?.follower_count !== undefined ? (
-              <p className="text-xs text-secondary">
-                <span className="font-semibold text-primary tabular-nums">{formatNumber(summary.follower_count)}</span>{" "}
-                {t("home.insights.followersTotal")}
-                {summary.follower_delta !== null && summary.follower_delta !== undefined ? (
-                  <span className={`ml-1 font-medium ${summary.follower_delta >= 0 ? "text-success" : "text-danger"}`}>
-                    ({summary.follower_delta >= 0 ? `+${summary.follower_delta}` : summary.follower_delta})
-                  </span>
-                ) : null}
-              </p>
-            ) : null}
-            {kpis.some((kpi) => kpi.delta !== null && kpi.delta !== undefined) ? (
-              <p className="text-[0.6875rem] text-secondary">{t("home.insights.vsPrevPeriod", { days })}</p>
-            ) : null}
-          </div>
-          {summary?.sparkline && summary.sparkline.length > 1 ? <TrendChart points={summary.sparkline} /> : null}
-        </div>
-      </div>
+    const hasAnyKpi = kpis.some((kpi) => kpi.value !== null && kpi.value !== undefined);
+    const hasTrend = Boolean(
+      summary?.sparkline &&
+        summary.sparkline.length > 1 &&
+        summary.sparkline.some((p) => p.reach !== null || p.views !== null),
     );
+    const hasData = hasAnyKpi || hasTrend || (summary?.follower_count !== null && summary?.follower_count !== undefined);
+    if (summary?.status === "partial" && !hasData) {
+      body = (
+        <div data-testid="insights-collecting">
+          <InlineNotice tone="info" icon={<InfoIcon />} title={t("home.insights.collecting")} />
+        </div>
+      );
+    } else {
+      body = (
+        <div className="flex flex-col gap-4">
+          {summary?.status === "partial" ? (
+            <p role="status" data-testid="insights-partial" className="flex items-start gap-2 text-xs leading-5 text-secondary">
+              <InfoIcon aria-hidden="true" className="mt-0.5 shrink-0 text-sm text-info" />
+              <span>{t("home.insights.partial", { current: summary.current_days_covered, previous: summary.previous_days_covered, days })}</span>
+            </p>
+          ) : null}
+          <div className="grid gap-5 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] @2xl:gap-10">
+            <div className="flex flex-col gap-3">
+              <div data-testid="insights-kpis" className="grid grid-cols-3 gap-3 @2xl:flex @2xl:flex-col @2xl:gap-0 @2xl:divide-y @2xl:divide-border">
+                {kpis.map((kpi) => (
+                  <Kpi
+                    key={kpi.key}
+                    label={kpi.label}
+                    value={formatNumber(kpi.value)}
+                    missing={kpi.value == null}
+                    delta={<DeltaPill delta={kpi.delta} range={range} />}
+                  />
+                ))}
+              </div>
+              {summary?.follower_count !== null && summary?.follower_count !== undefined ? (
+                <p className="text-xs text-secondary">
+                  <span className="font-semibold text-primary tabular-nums">{formatNumber(summary.follower_count)}</span>{" "}
+                  {t("home.insights.followersTotal")}
+                  {summary.follower_delta !== null && summary.follower_delta !== undefined ? (
+                    <span className={`ml-1 font-medium ${summary.follower_delta >= 0 ? "text-success" : "text-danger"}`}>
+                      ({summary.follower_delta >= 0 ? `+${summary.follower_delta}` : summary.follower_delta})
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
+              {kpis.some((kpi) => kpi.delta !== null && kpi.delta !== undefined) ? (
+                <p className="text-[0.6875rem] text-secondary">{t("home.insights.vsPrevPeriod", { days })}</p>
+              ) : null}
+            </div>
+            {hasTrend && summary?.sparkline ? <TrendChart points={summary.sparkline} /> : null}
+          </div>
+        </div>
+      );
+    }
   }
 
   return (
