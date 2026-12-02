@@ -14,9 +14,11 @@ from app.core.logging import get_logger
 from app.identity.models import ChannelLink, User, Workspace, WorkspaceMember
 from app.integrations.channels.base import ChannelRecipient, DeliveryResult
 from app.integrations.channels.registry import get_channel
+from app.jobs.queue import enqueue
 from app.jobs.registry import JobContext, job_handler
 from app.notifications.delivery_ledger import (  # noqa: F401  (dispatch is re-exported)
     DeliverChannelNotificationPayload,
+    QuietHoursDigestPayload,
     dispatch_channel_notification,
 )
 from app.notifications.models import (
@@ -182,7 +184,9 @@ def deliver_channel_notification(ctx: JobContext) -> None:
             delivery.delivery_metadata = {**(delivery.delivery_metadata or {}), **recorded}
         if result.success:
             delivery.status = result.status if result.status in DELIVERY_STATUSES else "delivered"
-            delivery.sent_at = result.delivered_at or ctx.clock.now()
+            # A held message that was stale by morning is recorded as skipped: nothing was sent.
+            if delivery.status == "delivered":
+                delivery.sent_at = result.delivered_at or ctx.clock.now()
             delivery.last_error = None
         elif will_retry:
             # A transient failure (push service 5xx, 429, timeout): the row stays pending so the
@@ -198,3 +202,77 @@ def deliver_channel_notification(ctx: JobContext) -> None:
         raise RetryableError("CHANNEL_DELIVERY_RETRY", result.error_message)
     if not result.success and result.status == "failed" and not result.metadata.get("terminal"):
         raise RuntimeError(f"Channel delivery failed for {delivery_id}: {result.error_message}")
+
+
+@job_handler(
+    "send_quiet_hours_digest",
+    QuietHoursDigestPayload,
+    max_attempts=3,
+    backoff=(5, 30, 120),
+)
+def send_quiet_hours_digest(ctx: JobContext) -> None:
+    """At the end of quiet hours, turn what was held overnight into one Telegram message.
+
+    Database work only: the oldest held ``skipped_quiet_hours`` delivery of the recipient becomes
+    the *carrier* (back to ``pending``, marked with the ids it summarises) and an ordinary
+    ``deliver_channel_notification`` job sends it through the same ledger fence as every other
+    Telegram message, so a retry or a crash can neither drop it nor send it twice (INV-05, INV-06).
+    The other held rows are marked ``digested_at`` in the same transaction and stay
+    ``skipped_quiet_hours`` (what they were: not sent on their own).
+    """
+    payload = ctx.payload
+    if not isinstance(payload, QuietHoursDigestPayload):
+        return
+    now = ctx.clock.now()
+    with ctx.session_factory() as session:
+        set_tenant_context(session, payload.workspace_id)
+        held = [
+            row
+            for row in session.scalars(
+                select(NotificationDelivery)
+                .where(
+                    NotificationDelivery.workspace_id == payload.workspace_id,
+                    NotificationDelivery.recipient_user_id == payload.recipient_user_id,
+                    NotificationDelivery.channel == "telegram",
+                    NotificationDelivery.status == "skipped_quiet_hours",
+                )
+                .order_by(NotificationDelivery.created_at)
+                .with_for_update()
+            )
+            # Only rows tagged for this morning (``digest_date``, set when they were held): a
+            # skipped row from before the digest existed, or from another night, is left alone.
+            if not (row.delivery_metadata or {}).get("digested_at")
+            and (row.delivery_metadata or {}).get("digest_date") == payload.local_date.isoformat()
+        ]
+        if not held:
+            return
+        stamp = now.isoformat()
+        carrier = held[0]
+        if len(held) == 1:
+            # A single held message needs no summary: it is sent as itself.
+            carrier.delivery_metadata = {**(carrier.delivery_metadata or {}), "digested_at": stamp}
+        else:
+            ids = [str(row.notification_id) for row in held]
+            carrier.delivery_metadata = {
+                **(carrier.delivery_metadata or {}),
+                "digested_at": stamp,
+                "digest": {"notification_ids": ids},
+            }
+            for row in held[1:]:
+                row.delivery_metadata = {
+                    **(row.delivery_metadata or {}),
+                    "digested_at": stamp,
+                    "digest_carrier": str(carrier.id),
+                }
+        carrier.status = "pending"
+        session.flush()
+        enqueue(
+            session,
+            "deliver_channel_notification",
+            DeliverChannelNotificationPayload(delivery_id=carrier.id),
+            workspace_id=payload.workspace_id,
+            correlation_id=ctx.correlation_id,
+            dedup_key=f"deliver_channel_notification:{carrier.id}",
+            clock=ctx.clock,
+        )
+        session.commit()

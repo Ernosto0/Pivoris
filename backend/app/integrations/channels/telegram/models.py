@@ -42,7 +42,11 @@ class TelegramUpdate(Base):
 
 
 class TelegramPendingMedia(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
-    """Persistent DB-backed cache for uncaptioned Telegram photos awaiting a follow-up."""
+    """A Telegram photo waiting for the owner's choice (type, then time).
+
+    ``id`` is the single-use reference in the photo buttons' callback data; the row is deleted
+    when the owner submits or cancels, so a replay finds nothing. One row per owner and workspace.
+    """
 
     __tablename__ = "telegram_pending_media"
     __table_args__ = (
@@ -57,5 +61,6 @@ class TelegramPendingMedia(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     media_asset_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("media_assets.id", ondelete="CASCADE"), nullable=False
     )
+    caption: Mapped[str | None] = mapped_column(Text, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

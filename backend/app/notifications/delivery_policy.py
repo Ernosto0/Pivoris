@@ -7,7 +7,7 @@ Determines whether a notification should be pushed immediately to an external ow
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -62,6 +62,14 @@ ROUTINE_INFO_TYPES: frozenset[str] = frozenset(
     }
 )
 
+# Overnight, an owner decision that someone is waiting for is held and delivered when quiet hours
+# end (Telegram only; Web Push and WhatsApp keep their documented "held = not replayed" rule).
+# Every other quiet-hours type is skipped and later summarised in one morning digest.
+QUIET_HOURS_DEFERRED_TYPES: frozenset[str] = frozenset(
+    {"approval.requested", "owner_question.requested"}
+)
+DEFERRING_CHANNELS: frozenset[str] = frozenset({"telegram"})
+
 DEFAULT_QUIET_START = time(22, 0)
 DEFAULT_QUIET_END = time(8, 0)
 EXPIRY_BYPASS_THRESHOLD_SECONDS = 2 * 3600  # 2 hours
@@ -77,6 +85,10 @@ class DeliveryDecision:
     reason: str
     is_quiet_hours: bool = False
     bypassed_quiet_hours: bool = False
+    # When set with ``should_deliver``, the send is held until this instant (UTC).
+    deliver_at: datetime | None = None
+    # When set with ``skipped_quiet_hours``, the held rows are summarised at this instant (UTC).
+    digest_at: datetime | None = None
 
 
 def resolve_timezone(tz_name: str | None) -> ZoneInfo:
@@ -117,6 +129,28 @@ def is_in_quiet_hours(
     else:
         # Same-day window (e.g. 13:00 to 15:00)
         return start_time <= local_time < end_time
+
+
+def quiet_hours_end(
+    dt: datetime,
+    tz_name: str | None = None,
+    start_time: time = DEFAULT_QUIET_START,
+    end_time: time = DEFAULT_QUIET_END,
+) -> datetime:
+    """The first instant after ``dt`` at which quiet hours are over, in UTC (INV-19).
+
+    The end is a local wall-clock time (08:00 workspace time), so it is computed on the local
+    calendar date: across a DST change the UTC offset differs from the previous day's.
+    """
+    tz = resolve_timezone(tz_name)
+    local_dt = (dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)).astimezone(tz)
+    day = local_dt.date()
+    if start_time > end_time and local_dt.time() >= start_time:
+        day = day + timedelta(days=1)  # evening: the window ends tomorrow morning
+    end = datetime.combine(day, end_time, tzinfo=tz).astimezone(UTC)
+    if end <= dt:  # outside the window: the next one (defensive; callers pass a quiet instant)
+        end = datetime.combine(day + timedelta(days=1), end_time, tzinfo=tz).astimezone(UTC)
+    return end
 
 
 def _parse_datetime(val: Any) -> datetime | None:
@@ -180,7 +214,9 @@ def evaluate_delivery_policy(
     2. Routine info notifications are web-only by default (not pushed to external channels).
     3. Critical notifications bypass quiet hours and push immediately.
     4. Time-sensitive approval requests (< 2h to expiry) bypass quiet hours and push immediately.
-    5. Non-critical notifications during quiet hours are marked 'skipped_quiet_hours'.
+    5. Non-critical notifications during quiet hours are marked 'skipped_quiet_hours' (and, on
+       Telegram, summarised at ``digest_at``), except an approval or owner question on
+       Telegram: it stays 'pending' and is delivered at ``deliver_at``, the end of quiet hours.
     6. Non-quiet notifications in IMMEDIATE_TYPES or QUIET_HOURS_TYPES are pushed ('pending').
     """
     if channel == "web":
@@ -225,15 +261,26 @@ def evaluate_delivery_policy(
                 is_quiet_hours=True,
                 bypassed_quiet_hours=True,
             )
-        else:
+        end = quiet_hours_end(clock.now(), recipient.timezone, quiet_start, quiet_end)
+        if channel in DEFERRING_CHANNELS and notification.type in QUIET_HOURS_DEFERRED_TYPES:
             return DeliveryDecision(
-                should_deliver=False,
+                should_deliver=True,
                 channel=channel,
-                status="skipped_quiet_hours",
-                reason="quiet_hours_active",
+                status="pending",
+                reason="quiet_hours_deferred",
                 is_quiet_hours=True,
                 bypassed_quiet_hours=False,
+                deliver_at=end,
             )
+        return DeliveryDecision(
+            should_deliver=False,
+            channel=channel,
+            status="skipped_quiet_hours",
+            reason="quiet_hours_active",
+            is_quiet_hours=True,
+            bypassed_quiet_hours=False,
+            digest_at=end if channel in DEFERRING_CHANNELS else None,
+        )
 
     # 3. Outside quiet hours
     reason = "immediate_route" if notification.type in IMMEDIATE_TYPES else "normal_delivery"

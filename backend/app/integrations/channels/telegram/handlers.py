@@ -23,8 +23,6 @@ from app.approvals.service import ApprovalService
 from app.audit import service as audit
 from app.commands import service as command_service
 from app.content import media
-from app.content import service as content_service
-from app.content.service import ScheduleRequest
 from app.core.clock import Clock
 from app.core.config import get_settings
 from app.core.context import ActorRef, WorkspaceContext
@@ -33,6 +31,7 @@ from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.identity.models import ChannelLink, User, Workspace, WorkspaceMember
 from app.identity.service import workspace_context
+from app.integrations.channels.telegram import photo_flow
 from app.integrations.channels.telegram.client import TelegramClient
 from app.integrations.channels.telegram.models import TelegramPendingMedia
 from app.integrations.channels.telegram.webhook_format import (
@@ -44,12 +43,11 @@ from app.owner_requests import service as owner_requests_service
 from app.owner_requests.models import OwnerQuestion
 from app.owner_requests.service import AnswerRequest
 from app.reporting import service as reporting_service
-from app.reporting.periods import local_date_of
 
 _log = get_logger("app.integrations.channels.telegram.handlers")
 
 MAX_PHOTO_BYTES = 20 * 1024 * 1024  # 20 MB (INV-11)
-PENDING_MEDIA_TTL = timedelta(minutes=15)
+PENDING_MEDIA_TTL = timedelta(hours=1)  # the photo buttons stay valid this long
 
 _QUESTION_REF_RE = re.compile(r"\bQ-([0-9a-f]{8})\b", re.IGNORECASE)
 _QUESTION_HEADINGS = (
@@ -115,8 +113,11 @@ def set_pending_media(
     *,
     session: Session | None = None,
     workspace_id: uuid.UUID | None = None,
-) -> None:
-    """Persist pending media intake reference in PostgreSQL across API workers."""
+    caption: str | None = None,
+) -> uuid.UUID:
+    """Persist the pending photo in PostgreSQL across API workers; returns the row id, which is
+    the single-use reference in the photo buttons (a new photo replaces the older one)."""
+    row_id = uuid.uuid4()
 
     def _write(db: Session) -> None:
         ws_id = workspace_id or _resolve_workspace_for_pending_media(db, user_id)
@@ -130,10 +131,11 @@ def set_pending_media(
         )
         db.add(
             TelegramPendingMedia(
-                id=uuid.uuid4(),
+                id=row_id,
                 workspace_id=ws_id,
                 user_id=user_id,
                 media_asset_id=asset_id,
+                caption=caption,
                 expires_at=now + PENDING_MEDIA_TTL,
                 created_at=now,
             )
@@ -142,11 +144,12 @@ def set_pending_media(
 
     if session is not None:
         _write(session)
-        return
+        return row_id
 
     with get_session_factory()() as own_session:
         _write(own_session)
         own_session.commit()
+    return row_id
 
 
 def get_pending_media(
@@ -372,13 +375,26 @@ def handle_linked_message(
     if not raw_text:
         return "empty"
 
-    # Check if user had pending media uploaded previously
-    pending_asset_id = get_pending_media(
-        user.id,
-        now,
-        session=session,
-        workspace_id=ctx.workspace_id,
-    )
+    # A photo waiting for the owner's choice is only looked at here, never consumed: a message in
+    # between (a question, a report request) must not lose it. It is used by a button tap, by a
+    # reply to its prompt, or by an agent task below.
+    pending_row = photo_flow.current_row(session, user.id, ctx.workspace_id, now)
+    if (
+        pending_row is not None
+        and message.reply_to_message
+        and photo_flow.is_prompt_reply(message.reply_to_message)
+    ):
+        return photo_flow.handle_prompt_reply(
+            session=session,
+            clock=clock,
+            ctx=ctx,
+            user=user,
+            row=pending_row,
+            raw_text=raw_text,
+            tg_client=tg_client,
+            chat_id=chat_id,
+            is_tr=is_tr,
+        )
 
     # -------------------------------------------------------------------------
     # 2. Reporting Queries (AC-2)
@@ -500,8 +516,7 @@ def handle_linked_message(
     # Auto-route un-prefixed text ONLY when not a photo follow-up, command, task, or query,
     # and ONLY when there is a single unambiguous pending OwnerQuestion.
     if (
-        pending_asset_id is None
-        and not _is_explicit_owner_command(raw_text)
+        not _is_explicit_owner_command(raw_text)
         and not is_agent_task(raw_text)
         and not raw_text.rstrip().endswith("?")
     ):
@@ -545,6 +560,12 @@ def handle_linked_message(
     )
 
     if active_agent is not None and is_agent_task(raw_text):
+        # The agent task takes the photo with it (it is consumed only here).
+        pending_asset_id = (
+            get_pending_media(user.id, now, session=session, workspace_id=ctx.workspace_id)
+            if pending_row is not None and photo_flow.has_photo_intent(raw_text)
+            else None
+        )
         return _handle_agent_task(
             session=session,
             clock=clock,
@@ -558,6 +579,12 @@ def handle_linked_message(
             is_tr=is_tr,
             update_id=update_id,
         )
+
+    # A message about posting or sharing while a photo waits is not sent to the command
+    # interpreter (it cannot schedule a photo); the buttons are shown again instead.
+    if pending_row is not None and photo_flow.has_photo_intent(raw_text):
+        photo_flow.send_prompt(tg_client, chat_id, is_tr, pending_row.id, pending_row.caption)
+        return "photo_prompt_repeated"
 
     # -------------------------------------------------------------------------
     # 4. General Commands (CommandService.submit)
@@ -694,102 +721,20 @@ def _handle_photo(
             return "photo_rejected"
         raise
 
-    caption = (message.caption or "").strip()
-
-    # Case A: Photo with caption (AC-3, P9-03)
-    if caption:
-        lower_cap = caption.lower()
-        is_post = "post" in lower_cap or "gönderi" in lower_cap
-        content_type = "feed_image" if is_post else "story_image"
-        display_type = "Story" if content_type == "story_image" else "Post"
-
-        # Time parsing
-        time_match = re.search(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b", caption)
-        proposed_time = (
-            f"{int(time_match.group(1)):02d}:{time_match.group(2)}" if time_match else "19:00"
-        )
-        today = local_date_of(clock.now(), ctx.timezone)
-        target_date = (
-            today + timedelta(days=1)
-            if ("yarın" in lower_cap or "tomorrow" in lower_cap)
-            else today
-        )
-
-        client_req_id = f"tg:photo:{message.message_id}:{update_id or ''}"
-        item, created = content_service.create_draft(
-            session,
-            clock,
-            ctx,
-            content_type=content_type,
-            title=f"Telegram {display_type} Draft",
-            caption=caption,
-            media_asset_id=media_asset.id,
-            client_request_id=client_req_id,
-        )
-
-        # Propose schedule requiring approval (never auto-scheduled from text, INV-04, AC-3)
-        try:
-            content_service.submit(
-                session,
-                clock,
-                settings,
-                ctx,
-                item.id,
-                schedule=ScheduleRequest(local_date=target_date, local_time=proposed_time),
-                self_approve=False,
-                expected_version=item.version,
-            )
-        except Exception as exc:
-            _log.info(
-                "content_draft_scheduled_proposal_pending", item_id=str(item.id), reason=str(exc)
-            )
-
-        if is_tr:
-            confirm = (
-                f"📸 <b>{display_type} Taslağı Oluşturuldu</b>\n\n"
-                f"• <b>Tür:</b> {display_type}\n"
-                f"• <b>Görsel:</b> {html.escape(media_asset.original_filename or 'Foto')} (Hazır)\n"
-                f"• <b>Önerilen Zaman:</b> {target_date.isoformat()} {proposed_time}\n"
-                f"• <b>Durum:</b> Onay Bekliyor (Taslak)\n\n"
-                "⚠️ <i>Güvenlik İlkesi: Serbest metin doğrudan yayınlayamaz (INV-04). "
-                "Bu içerik yayınlanmadan önce onayınız gerekmektedir.</i>"
-            )
-        else:
-            confirm = (
-                f"📸 <b>{display_type} Draft Created</b>\n\n"
-                f"• <b>Type:</b> {display_type}\n"
-                f"• <b>Media:</b> {html.escape(media_asset.original_filename or 'Photo')} (Ready)\n"
-                f"• <b>Proposed Time:</b> {target_date.isoformat()} {proposed_time}\n"
-                f"• <b>Status:</b> Requires Approval (Draft)\n\n"
-                "⚠️ <i>Policy: Free-text commands never directly publish (INV-04). "
-                "Explicit approval is required before publishing.</i>"
-            )
-        tg_client.send_message(chat_id=chat_id, text=confirm, parse_mode="HTML")
-        return "photo_draft_created"
-
-    # Case B: Photo without caption -> Cache as pending intake media
-    set_pending_media(
+    # The photo is never guessed at: it waits as a pending row and the owner is shown buttons
+    # (story / post / cancel, then a time). A caption is kept to be used as the caption of a post
+    # and dropped for a story (INV-04: nothing is drafted or published without a tap).
+    caption = (message.caption or "").strip() or None
+    ref = set_pending_media(
         user.id,
         media_asset.id,
         clock.now(),
         session=session,
         workspace_id=ctx.workspace_id,
+        caption=caption,
     )
-    if is_tr:
-        confirm = (
-            "📷 <b>Fotoğraf Alındı</b>\n\n"
-            "Görsel başarıyla yüklendi ve hazırlandı.\n\n"
-            "Bu fotoğrafla ne yapmak istersiniz?\n"
-            'Örnek: <i>"bu story\'yi 19:00\'da paylaş"</i> veya <i>"yeni bir post oluştur"</i>'
-        )
-    else:
-        confirm = (
-            "📷 <b>Photo Received</b>\n\n"
-            "Image uploaded and ready.\n\n"
-            "What would you like to do with this photo?\n"
-            'Example: <i>"share this story at 19:00"</i> or <i>"create a new post"</i>'
-        )
-    tg_client.send_message(chat_id=chat_id, text=confirm, parse_mode="HTML")
+    session.commit()
+    photo_flow.send_prompt(tg_client, chat_id, is_tr, ref, caption)
     return "photo_cached"
 
 
@@ -968,6 +913,7 @@ def _handle_general_command(
     )
 
     from app.integrations.channels.base import ChannelRecipient
+    from app.integrations.channels.confirmation_text import load_confirmation
     from app.integrations.channels.formatting import format_command_for_telegram
 
     recipient = ChannelRecipient(
@@ -980,7 +926,12 @@ def _handle_general_command(
     )
     # A new command has no outcome yet and gets no acknowledgement: the worker sends the
     # answer. Only a command that is already resolved is answered here.
-    msg, reply_markup = format_command_for_telegram(cmd, recipient)
+    confirmation = (
+        load_confirmation(session, cmd)
+        if getattr(cmd, "status", None) == "awaiting_confirmation"
+        else None
+    )
+    msg, reply_markup = format_command_for_telegram(cmd, recipient, confirmation)
     if msg is not None:
         tg_client.send_message(
             chat_id=chat_id, text=msg, parse_mode="HTML", reply_markup=reply_markup

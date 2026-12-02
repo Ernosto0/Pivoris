@@ -321,7 +321,8 @@ def test_urgent_approval_expiry_bypasses_quiet_hours() -> None:
     assert decision.bypassed_quiet_hours is True
     assert "approval_expiring_soon" in decision.reason
 
-    # Non-urgent approval: expires in 5 hours (>= 2 hours) -> skipped during quiet hours
+    # Non-urgent approval: expires in 5 hours (>= 2 hours) -> held until quiet hours end (W1-S2):
+    # still delivered, but at 08:00, never dropped.
     leisure_expiry = now + timedelta(hours=5)
     leisure_notif = Notification(
         id=uuid.uuid4(),
@@ -333,10 +334,122 @@ def test_urgent_approval_expiry_bypasses_quiet_hours() -> None:
     )
 
     decision_leisure = evaluate_delivery_policy(leisure_notif, recipient, clock, channel="telegram")
-    assert decision_leisure.should_deliver is False
-    assert decision_leisure.status == "skipped_quiet_hours"
+    assert decision_leisure.should_deliver is True
+    assert decision_leisure.status == "pending"
+    assert decision_leisure.reason == "quiet_hours_deferred"
+    assert decision_leisure.deliver_at == datetime(2026, 11, 4, 8, 0, tzinfo=UTC)
     assert decision_leisure.is_quiet_hours is True
     assert decision_leisure.bypassed_quiet_hours is False
+
+
+def _notification(kind: str, recipient: ChannelRecipient, **params: Any) -> Notification:
+    return Notification(
+        id=uuid.uuid4(),
+        workspace_id=recipient.workspace_id,
+        recipient_user_id=recipient.user_id,
+        type=kind,
+        severity="attention",
+        params=params,
+    )
+
+
+@pytest.mark.parametrize("kind", ["approval.requested", "owner_question.requested"])
+def test_overnight_decision_requests_are_held_until_morning_on_telegram(kind: str) -> None:
+    """W1-S2 (B3): an approval or an owner question that arrives overnight is delivered when
+    quiet hours end, in the workspace timezone, not skipped."""
+    # 23:30 in Istanbul (UTC+3) = 20:30 UTC; quiet hours end at 08:00 local = 05:00 UTC next day.
+    clock = FrozenClock(datetime(2026, 11, 4, 20, 30, tzinfo=UTC))
+    recipient = ChannelRecipient(
+        user_id=uuid.uuid4(),
+        workspace_id=uuid.uuid4(),
+        channel="telegram",
+        timezone="Europe/Istanbul",
+    )
+    params = {"expires_at": (clock.now() + timedelta(hours=30)).isoformat()}
+    decision = evaluate_delivery_policy(_notification(kind, recipient, **params), recipient, clock)
+    assert (decision.should_deliver, decision.status) == (True, "pending")
+    assert decision.deliver_at == datetime(2026, 11, 5, 5, 0, tzinfo=UTC)
+
+    # 03:00 local (00:00 UTC the same day): the end is the same morning.
+    clock = FrozenClock(datetime(2026, 11, 5, 0, 0, tzinfo=UTC))
+    decision = evaluate_delivery_policy(_notification(kind, recipient, **params), recipient, clock)
+    assert decision.deliver_at == datetime(2026, 11, 5, 5, 0, tzinfo=UTC)
+
+
+def test_deferral_uses_the_local_morning_across_a_dst_change() -> None:
+    """INV-19: 08:00 local is 12:00 UTC before the US clocks go back (EDT) and 13:00 UTC after
+    (EST), so the morning is computed on the local calendar, not by adding hours."""
+    recipient = ChannelRecipient(
+        user_id=uuid.uuid4(),
+        workspace_id=uuid.uuid4(),
+        channel="telegram",
+        timezone="America/New_York",
+    )
+    # 2026-11-01 02:00 EST is after the fall-back (01:00 EDT -> 01:00 EST). 23:00 EDT on Oct 31
+    # = 03:00 UTC Nov 1; the morning of Nov 1 is EST: 08:00 EST = 13:00 UTC.
+    clock = FrozenClock(datetime(2026, 11, 1, 3, 0, tzinfo=UTC))
+    decision = evaluate_delivery_policy(
+        _notification(
+            "approval.requested",
+            recipient,
+            expires_at=(clock.now() + timedelta(hours=20)).isoformat(),
+        ),
+        recipient,
+        clock,
+    )
+    assert decision.deliver_at == datetime(2026, 11, 1, 13, 0, tzinfo=UTC)
+    # A normal winter evening for comparison: 23:00 EST Jan 14 -> 08:00 EST = 13:00 UTC.
+    clock = FrozenClock(datetime(2026, 1, 15, 4, 0, tzinfo=UTC))
+    decision = evaluate_delivery_policy(
+        _notification(
+            "approval.requested",
+            recipient,
+            expires_at=(clock.now() + timedelta(hours=20)).isoformat(),
+        ),
+        recipient,
+        clock,
+    )
+    assert decision.deliver_at == datetime(2026, 1, 15, 13, 0, tzinfo=UTC)
+
+
+def test_other_channels_and_types_keep_the_old_quiet_hours_rule() -> None:
+    """Only Telegram holds approvals/questions; Web Push and WhatsApp stay "held = not replayed",
+    and other quiet-hours types are skipped (and summarised later), never delivered at once."""
+    clock = FrozenClock(datetime(2026, 11, 4, 23, 0, tzinfo=UTC))
+    recipient = ChannelRecipient(
+        user_id=uuid.uuid4(), workspace_id=uuid.uuid4(), channel="x", timezone="UTC"
+    )
+    later = (clock.now() + timedelta(hours=5)).isoformat()
+    for channel in ("web_push", "whatsapp"):
+        decision = evaluate_delivery_policy(
+            _notification("approval.requested", recipient, expires_at=later),
+            recipient,
+            clock,
+            channel=channel,
+        )
+        assert decision.status == "skipped_quiet_hours" and decision.deliver_at is None
+        assert decision.digest_at is None
+    decision = evaluate_delivery_policy(
+        _notification("report.daily_ready", recipient), recipient, clock, channel="telegram"
+    )
+    assert decision.status == "skipped_quiet_hours" and decision.should_deliver is False
+    assert decision.digest_at == datetime(2026, 11, 5, 8, 0, tzinfo=UTC)
+
+
+def test_critical_and_expiring_soon_still_bypass_with_no_deferral() -> None:
+    clock = FrozenClock(datetime(2026, 11, 4, 23, 0, tzinfo=UTC))
+    recipient = ChannelRecipient(
+        user_id=uuid.uuid4(), workspace_id=uuid.uuid4(), channel="telegram", timezone="UTC"
+    )
+    soon = (clock.now() + timedelta(minutes=90)).isoformat()
+    decision = evaluate_delivery_policy(
+        _notification("approval.requested", recipient, expires_at=soon), recipient, clock
+    )
+    assert decision.bypassed_quiet_hours is True and decision.deliver_at is None
+    critical = _notification("owner_question.requested", recipient)
+    critical.severity = "critical"
+    decision = evaluate_delivery_policy(critical, recipient, clock)
+    assert decision.bypassed_quiet_hours is True and decision.deliver_at is None
 
 
 # ---------------------------------------------------------------------------

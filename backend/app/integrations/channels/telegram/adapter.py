@@ -206,6 +206,57 @@ def _fact_source_lines(
     return [f"<b>{title}:</b>", *lines] if lines else []
 
 
+def _notification_title(notification: Notification, lang: str) -> str:
+    params = notification.params if isinstance(notification.params, dict) else {}
+    localized = _LOCALIZED_NOTIFICATION_TEXT.get(notification.type, {}).get(lang) or QUOTA_TEXT.get(
+        notification.type, {}
+    ).get(lang)
+    return str(
+        params.get("title")
+        or (localized[0] if localized else None)
+        or notification.type.replace(".", " ").replace("_", " ").title()
+    )
+
+
+DIGEST_MAX_LINES = 12
+
+
+def _format_digest_text(notifications: list[Notification], locale: str | None) -> str:
+    """One message for what quiet hours held back: a line per notification, never a body."""
+    is_tr = (locale or "tr").lower().startswith("tr")
+    lang = "tr" if is_tr else "en"
+    lines = [
+        (
+            f"🌙 <b>Gece boyunca {len(notifications)} bildirim birikti</b>"
+            if is_tr
+            else f"🌙 <b>{len(notifications)} notifications arrived overnight</b>"
+        ),
+        "",
+    ]
+    for notification in notifications[:DIGEST_MAX_LINES]:
+        icon = SEVERITY_ICONS.get(notification.severity, "ℹ️")
+        lines.append(f"{icon} {html.escape(_notification_title(notification, lang))}")
+    extra = len(notifications) - DIGEST_MAX_LINES
+    if extra > 0:
+        lines.append(f"… +{extra}")
+    lines.append("")
+    lines.append("Ayrıntılar uygulamada." if is_tr else "Details are in the Pivoris app.")
+    return "\n".join(lines)
+
+
+def _stale_when_held(delivery: NotificationDelivery, result: DeliveryResult) -> DeliveryResult:
+    """A send that was held overnight and is no longer needed in the morning (the approval was
+    decided or expired, the question answered) is *skipped*, not failed: nothing was sent."""
+    stale = {"approval_not_pending", "question_not_pending"}
+    if (delivery.delivery_metadata or {}).get("deferred_until") and result.error_message in stale:
+        return DeliveryResult(
+            success=True,
+            status="skipped_quiet_hours",
+            metadata={"send_state": "not_sent", "stale_at_send": result.error_message},
+        )
+    return result
+
+
 def _format_notification_text(notification: Notification, locale: str | None = None) -> str:
     icon = SEVERITY_ICONS.get(notification.severity, "ℹ️")
     is_tr = (locale or "tr").lower().startswith("tr")
@@ -215,11 +266,7 @@ def _format_notification_text(notification: Notification, locale: str | None = N
         notification.type, {}
     ).get(lang)
 
-    raw_title = (
-        params.get("title")
-        or (localized[0] if localized else None)
-        or notification.type.replace(".", " ").replace("_", " ").title()
-    )
+    raw_title = _notification_title(notification, lang)
     raw_body = (
         params.get("message") or params.get("body") or (localized[1] if localized else "") or ""
     )
@@ -957,6 +1004,10 @@ def _deliver_owner_question_notification(
 
     if question.workspace_id != delivery.workspace_id:
         return _terminal("question_not_found", send_state="not_sent")
+    # Like an approval, a question is only worth sending while it is still open (it may have
+    # been answered in the app, or have expired, while the send was held overnight).
+    if question.state != "pending" or question.expires_at <= clock.now():
+        return _terminal("question_not_pending", send_state="not_sent")
 
     from app.inbox.models import Message
     from app.integrations.instagram.models import SocialAccount
@@ -1156,17 +1207,24 @@ class TelegramChannel(OwnerChannel):
             ):
                 return _terminal("recipient_not_linked", send_state="not_sent")
 
+        digest = previous.get("digest")
+        if isinstance(digest, dict):
+            return self._deliver_digest(session, clock, delivery, recipient, digest)
+
         if notification.type == "approval.requested" and notification.subject_id is not None:
             approval = session.get(Approval, notification.subject_id)
             if approval is not None:
-                return _deliver_approval_notification(
-                    client=self.client,
-                    session=session,
-                    clock=clock,
-                    delivery=delivery,
-                    recipient=recipient,
-                    notification=notification,
-                    approval=approval,
+                return _stale_when_held(
+                    delivery,
+                    _deliver_approval_notification(
+                        client=self.client,
+                        session=session,
+                        clock=clock,
+                        delivery=delivery,
+                        recipient=recipient,
+                        notification=notification,
+                        approval=approval,
+                    ),
                 )
 
         if (
@@ -1177,14 +1235,17 @@ class TelegramChannel(OwnerChannel):
 
             question = session.get(OwnerQuestion, notification.subject_id)
             if question is not None:
-                return _deliver_owner_question_notification(
-                    client=self.client,
-                    session=session,
-                    clock=clock,
-                    delivery=delivery,
-                    recipient=recipient,
-                    notification=notification,
-                    question=question,
+                return _stale_when_held(
+                    delivery,
+                    _deliver_owner_question_notification(
+                        client=self.client,
+                        session=session,
+                        clock=clock,
+                        delivery=delivery,
+                        recipient=recipient,
+                        notification=notification,
+                        question=question,
+                    ),
                 )
 
         if notification.type in ("report.morning_briefing_ready", "report.daily_ready"):
@@ -1217,6 +1278,45 @@ class TelegramChannel(OwnerChannel):
             text=text,
         )
 
+    def _deliver_digest(
+        self,
+        session: Session,
+        clock: Clock,
+        delivery: NotificationDelivery,
+        recipient: ChannelRecipient,
+        digest: dict[str, Any],
+    ) -> DeliveryResult:
+        """Send the morning summary of what quiet hours held back (one message, ledger-fenced)."""
+        chat_id = recipient.channel_chat_id or recipient.channel_user_id
+        if not chat_id:
+            return _terminal("Recipient missing Telegram chat ID", send_state="not_sent")
+        raw_ids = digest.get("notification_ids")
+        ids: list[uuid.UUID] = []
+        for raw in raw_ids if isinstance(raw_ids, list) else []:
+            with contextlib.suppress(ValueError, TypeError):
+                ids.append(uuid.UUID(str(raw)))
+        notifications = list(
+            session.scalars(
+                select(Notification)
+                .where(
+                    Notification.workspace_id == delivery.workspace_id,
+                    Notification.recipient_user_id == recipient.user_id,
+                    Notification.id.in_(ids),
+                )
+                .order_by(Notification.created_at)
+            )
+        )
+        if not notifications:
+            return _terminal("digest_empty", send_state="not_sent")
+        return _send_with_ledger_fence(
+            self.client,
+            session,
+            clock,
+            delivery,
+            chat_id=str(chat_id),
+            text=_format_digest_text(notifications, recipient.ui_locale),
+        )
+
     def render_command_result(
         self,
         session: Session,
@@ -1229,9 +1329,15 @@ class TelegramChannel(OwnerChannel):
         if not chat_id:
             return
 
+        from app.integrations.channels.confirmation_text import load_confirmation
         from app.integrations.channels.formatting import format_command_for_telegram
 
-        text, reply_markup = format_command_for_telegram(command, recipient)
+        confirmation = (
+            load_confirmation(session, command)
+            if getattr(command, "status", None) == "awaiting_confirmation"
+            else None
+        )
+        text, reply_markup = format_command_for_telegram(command, recipient, confirmation)
         if text is None:
             return
         try:

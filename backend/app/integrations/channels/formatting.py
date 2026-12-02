@@ -11,14 +11,18 @@ from typing import Any
 from app.core.config import get_settings
 from app.core.narrator import narrate_fallback
 from app.integrations.channels.base import ChannelRecipient
+from app.integrations.channels.confirmation_text import render_confirmation
 
 
 def format_command_for_telegram(
-    command: Any, recipient: ChannelRecipient
+    command: Any,
+    recipient: ChannelRecipient,
+    confirmation: dict[str, Any] | None = None,
 ) -> tuple[str | None, dict[str, Any] | None]:
     """Format an OwnerCommand for Telegram HTML message and inline keyboard.
 
-    The text is ``None`` while there is no outcome yet: nothing should be sent.
+    The text is ``None`` while there is no outcome yet: nothing should be sent. ``confirmation``
+    is the approval behind a command awaiting confirmation (``load_confirmation``).
     """
     is_tr = (recipient.ui_locale or "tr").lower().startswith("tr")
     status = getattr(command, "status", None)
@@ -53,19 +57,9 @@ def format_command_for_telegram(
         return text, None
 
     if status == "awaiting_confirmation":
-        resolution = getattr(command, "resolution", {}) or {}
-        summary = resolution.get("summary") or (
-            "Onayınız bekleniyor." if is_tr else "Approval required."
-        )
-        heading = "Onay Gerekiyor" if is_tr else "Confirmation Needed"
-        # A confirmation sends no approval notification, so say where it can be decided.
-        where = (
-            "Onaylamak için Pivoris uygulamasını açın."
-            if is_tr
-            else "Open the Pivoris app to confirm."
-        )
-        text = f"⚠️ <b>{heading}</b>\n\n{html.escape(str(summary))}\n\n{where}"
-        return text, None
+        # What is being confirmed comes from the approval's stored summary (the card in the app
+        # shows the same), with a button that opens it; see confirmation_text.
+        return render_confirmation(command, recipient, confirmation)
 
     if status == "completed":
         content = reply_text or str(params or "İşlem tamamlandı" if is_tr else "Completed")

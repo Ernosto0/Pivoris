@@ -285,18 +285,18 @@ def process_update(
     # 3. Handle Callback Query
     if update.callback_query:
         cb_data = (update.callback_query.data or "").strip()
-        if cb_data.startswith(("act:", "fsv:")):
+        if cb_data.startswith(("act:", "fsv:", "pmd:")):
             token_str = cb_data[4:]
             from app.integrations.channels.telegram.handlers import (
                 handle_approval_callback,
                 handle_fact_save_callback,
             )
+            from app.integrations.channels.telegram.photo_flow import handle_photo_callback
 
-            callback = (
-                handle_fact_save_callback
-                if cb_data.startswith("fsv:")
-                else handle_approval_callback
-            )
+            callback = {
+                "fsv:": handle_fact_save_callback,
+                "pmd:": handle_photo_callback,
+            }.get(cb_data[:4], handle_approval_callback)
             try:
                 action_name = callback(
                     session=session,
