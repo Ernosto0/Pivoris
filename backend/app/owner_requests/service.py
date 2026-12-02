@@ -239,6 +239,22 @@ def question_result(q: OwnerQuestion) -> dict[str, Any]:
     }
 
 
+def dm_window_closed(db: Session, clock: Clock, thread: AgentThread) -> bool:
+    from app.inbox.context import MESSAGING_WINDOW
+    from app.inbox.models import Conversation
+
+    if thread.surface != "dm" or thread.dm_conversation_id is None:
+        return False
+    last_inbound = db.scalar(
+        select(Conversation.last_inbound_at).where(
+            Conversation.id == thread.dm_conversation_id,
+            Conversation.workspace_id == thread.workspace_id,
+            Conversation.social_account_id == thread.social_account_id,
+        )
+    )
+    return last_inbound is None or clock.now() >= last_inbound + MESSAGING_WINDOW
+
+
 def event_and_wake(db: Session, clock: Clock, q: OwnerQuestion, kind: str) -> None:
     """Caller holds account/thread. Accept information even during takeover or pause.
 

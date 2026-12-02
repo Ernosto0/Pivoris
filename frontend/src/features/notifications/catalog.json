@@ -41,6 +41,18 @@
       "severity": "attention"
     },
     {
+      "type": "owner_task.failed",
+      "severity": "attention"
+    },
+    {
+      "type": "owner_task.completed",
+      "severity": "info"
+    },
+    {
+      "type": "owner_task.needs_input",
+      "severity": "attention"
+    },
+    {
       "type": "approval.requested",
       "severity": "attention"
     },

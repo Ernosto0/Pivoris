@@ -206,7 +206,7 @@ export function Channels() {
             onClick={() => updatePreferences.mutate({ app_only: true })}
             data-testid="app-only-button"
           >
-            {t("channels.appOnly")}
+            {t(preferences.data?.app_only ? "channels.appOnly" : "channels.switchToAppOnly")}
           </Button>
         </div>
         {preferences.data?.app_only ? (
@@ -430,9 +430,7 @@ export function Channels() {
             </div>
           }
         >
-          <p className="py-2 text-sm text-secondary">
-            {t(selectedChannel === "whatsapp" ? "channels.whatsappDisconnectBody" : "channels.disconnectBody")}
-          </p>
+          {null}
         </BottomSheet>
       ) : null}
     </div>

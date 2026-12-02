@@ -13,7 +13,9 @@ from app.agent.coordinator import valid_wait
 from app.agent.grounding import ReplyValidationArgs, validate_reply
 from app.agent.jobs import AgentRecoverPayload, agent_recover
 from app.agent.models import AgentAction, AgentEvent, AgentSession, AgentStep, AgentThread
+from app.agent.repository import record_thread_event
 from app.agent.tools.broker import BrokerContext
+from app.approvals import service as approvals
 from app.approvals.models import Approval
 from app.core.errors import AppError
 from app.inbox.models import ReplyDraft
@@ -280,28 +282,86 @@ def test_dedup_wording_and_holding_send_once(session_factory, clock, monkeypatch
         assert len(db.scalars(select(OwnerQuestion)).all()) == 1
 
 
+@pytest.mark.parametrize("late_media_event", [False, True])
 def test_closed_window_retains_answer_for_same_request_reopened(
-    session_factory, clock, monkeypatch
+    session_factory, clock, monkeypatch, late_media_event
 ):
     world, fake, qid, context = waiting(session_factory, clock, monkeypatch)
     clock.advance(timedelta(hours=25))
     aid, version = answer(session_factory, clock, world, qid)
-    proposal = ReplyValidationArgs(
-        template="", language="en", owner_answer={"id": aid, "version": version}
-    )
-    fake.queue_step(
-        result("tool", tool_name="dm.send", tool_arguments=proposal.model_dump(mode="json"))
-    )
+    if late_media_event:
+        with session_factory() as db:
+            source_id = uuid.uuid4()
+            record_thread_event(
+                db,
+                clock,
+                workspace_id=world[0].workspace_id,
+                account_id=world[1],
+                thread_id=context.thread_id,
+                kind="message_image_description",
+                source_kind="message_image_description",
+                source_key=str(source_id),
+                source_id=source_id,
+            )
+            db.commit()
+    calls_before_answer = len(fake.step_calls)
     drain(session_factory, clock)
+    assert len(fake.step_calls) == calls_before_answer
     with session_factory() as db:
         assert not db.scalars(select(SimSentMessage)).all()
-        assert db.scalar(select(AgentSession)).status == "waiting_customer"
+        goal = db.scalar(select(AgentSession))
+        assert (goal.status, goal.outcome_code) == ("completed", "window_closed")
         assert db.get(OwnerAnswer, aid).body
+        assert db.scalar(
+            select(Notification).where(Notification.type == "owner_question.window_closed")
+        )
     queue_answer(fake, aid, version)
     deliver(session_factory, clock, world, "Can I receive an exception for my request?")
     drain(session_factory, clock)
     with session_factory() as db:
+        goals = db.scalars(
+            select(AgentSession).where(AgentSession.thread_id == context.thread_id)
+        ).all()
+        assert len(goals) == 2
+        assert service.evidence(db, clock, context, aid, version)
+        draft = db.scalar(select(ReplyDraft))
+        assert draft is not None and "350 TL" in draft.text
+        approval = db.get(Approval, draft.approval_id)
+        assert approval is not None
+        if approval.status == "pending":
+            approvals.decide(
+                db,
+                clock,
+                world[0],
+                approval.id,
+                decision="approve",
+                payload_hash=approval.payload_hash,
+            )
+            db.commit()
+    drain(session_factory, clock)
+    with session_factory() as db:
         assert len(db.scalars(select(SimSentMessage)).all()) == 1
+
+
+def test_new_inbound_starts_fresh_session_after_failure(session_factory, clock, monkeypatch):
+    world = setup(session_factory, clock, "automatic")
+    fake = FakeLLMProvider()
+    monkeypatch.setattr("app.agent.jobs.deps_for", lambda _: deps(session_factory, clock, fake))
+    fake.queue_step(result("handoff"))
+    deliver(session_factory, clock, world, "Can I have an exception?")
+    drain(session_factory, clock)
+    with session_factory() as db:
+        failed = db.scalar(select(AgentSession))
+        assert failed.status == "failed"
+        thread_id = failed.thread_id
+
+    fake.queue_step(result("complete"))
+    deliver(session_factory, clock, world, "I have another question.")
+    drain(session_factory, clock)
+    with session_factory() as db:
+        goals = db.scalars(select(AgentSession).where(AgentSession.thread_id == thread_id)).all()
+        assert {goal.status for goal in goals} == {"failed", "completed"}
+        assert len(fake.step_calls) == 2
 
 
 def test_owner_wait_reference_and_expiry_recovery(session_factory, clock, monkeypatch):

@@ -147,6 +147,9 @@ def test_telegram_types_explicitly_defined_and_valid() -> None:
         "approval.expired",
         "owner_question.requested",
         "owner_question.window_closed",
+        "owner_task.needs_input",
+        "owner_task.completed",
+        "owner_task.failed",
         "content.failed",
         "content.on_hold",
         "reply.failed",
@@ -1226,6 +1229,35 @@ def test_format_notification_text_uses_localized_copy_when_params_lack_title() -
     en_text = _format_notification_text(notif, "en")
     assert "Instagram bağlantısı yenilenmeli" in tr_text
     assert "Instagram needs to be reconnected" in en_text
+
+
+@pytest.mark.parametrize("locale", ["tr", "en"])
+def test_expired_approval_renders_action_without_internal_params(locale: str) -> None:
+    notice = Notification(
+        type="approval.expired",
+        severity="info",
+        params={"action": "command.pause_agent", "approval_id": "private-id", "unexpected": "raw"},
+    )
+    rendered = _format_notification_text(notice, locale)
+    assert ("Asistanı duraklat" if locale == "tr" else "Pause the assistant") in rendered
+    assert "command.pause_agent" not in rendered
+    assert "private-id" not in rendered
+    assert "unexpected" not in rendered
+
+
+@pytest.mark.parametrize("kind", sorted(TELEGRAM_TYPES))
+@pytest.mark.parametrize("locale", ["tr", "en"])
+def test_telegram_alerts_never_dump_internal_params(kind: str, locale: str) -> None:
+    notice = Notification(
+        type=kind,
+        severity=CATALOG[kind].severity,
+        params={"account_id": "private-id", "error_code": "INTERNAL_ERROR", "state": "cancelled"},
+    )
+    text = _format_notification_text(notice, locale)
+    assert text.startswith(("ℹ️", "⚠️", "🚨"))
+    assert "<b>" in text
+    assert all(value not in text for value in ("private-id", "INTERNAL_ERROR", "cancelled"))
+    assert "• <i>" not in text
 
 
 def test_telegram_dispatch_savepoint_error_never_breaks_in_app_notification(

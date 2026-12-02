@@ -12,11 +12,12 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import String, cast, delete, select
 from sqlalchemy.orm import Session
 
 from app.agent import owner_tasks
-from app.agent.models import AccountAgent
+from app.agent.models import AccountAgent, AgentThread, OwnerTask
+from app.agent.repository import AgentScopeError
 from app.approvals.action_tokens import ActionTokenService
 from app.approvals.service import ApprovalService
 from app.audit import service as audit
@@ -43,6 +44,7 @@ from app.integrations.channels.telegram.webhook_format import (
     PhotoSize,
     TelegramMessage,
 )
+from app.notifications.models import Notification, NotificationDelivery
 from app.owner_requests import service as owner_requests_service
 from app.owner_requests.models import OwnerQuestion
 from app.owner_requests.service import AnswerRequest
@@ -56,6 +58,11 @@ _QUESTION_REF_RE = re.compile(r"\bQ-([0-9a-f]{8})\b", re.IGNORECASE)
 _QUESTION_HEADINGS = (
     "Asistanınız Bilgi Bekliyor",
     "Your Assistant Needs Information",
+)
+_TASK_ANSWER_HINT = re.compile(r"(?:yanıt|answer) (T-[0-9a-f]{8}): …", re.IGNORECASE)
+_TASK_ANSWER_PREFIX = re.compile(
+    r"^(?:cevap|yanıt|answer|bilgi)\s+T-([0-9a-f]{8})\s*:\s*(.*)$",
+    re.IGNORECASE | re.DOTALL,
 )
 _AGENT_TASK_PREFIX = re.compile(r"^\s*(?:görev|task|agent)\s*:", re.IGNORECASE)
 
@@ -260,6 +267,131 @@ def is_agent_task(text: str) -> bool:
     return _AGENT_TASK_PREFIX.match(text) is not None
 
 
+def _handle_task_answer(
+    session: Session,
+    clock: Clock,
+    ctx: WorkspaceContext,
+    link: ChannelLink,
+    message: TelegramMessage,
+    raw_text: str,
+    tg_client: TelegramClient,
+    is_tr: bool,
+    update_id: int | None,
+) -> str | None:
+    chat_id = str(message.chat.id)
+    prefix = _TASK_ANSWER_PREFIX.match(raw_text)
+    version: int | None = None
+    scoped_tasks = select(OwnerTask).where(
+        OwnerTask.workspace_id == ctx.workspace_id,
+        OwnerTask.requester_user_id == link.user_id,
+    )
+    if prefix is not None:
+        candidates = session.scalars(
+            scoped_tasks.where(cast(OwnerTask.id, String).startswith(prefix[1].lower())).limit(2)
+        ).all()
+        task = candidates[0] if len(candidates) == 1 else None
+        body = prefix[2].strip()
+    else:
+        reply = message.reply_to_message
+        if (
+            chat_id != (link.channel_chat_id or link.channel_user_id)
+            or not isinstance(reply, dict)
+            or not isinstance(reply.get("message_id"), int)
+        ):
+            return None
+        notification = session.scalar(
+            select(Notification)
+            .join(NotificationDelivery, NotificationDelivery.notification_id == Notification.id)
+            .where(
+                Notification.workspace_id == ctx.workspace_id,
+                Notification.recipient_user_id == link.user_id,
+                Notification.type == "owner_task.needs_input",
+                NotificationDelivery.workspace_id == ctx.workspace_id,
+                NotificationDelivery.recipient_user_id == link.user_id,
+                NotificationDelivery.channel == "telegram",
+                NotificationDelivery.channel_link_id == link.id,
+                NotificationDelivery.status == "delivered",
+                NotificationDelivery.delivery_metadata["message_id"].astext
+                == str(reply["message_id"]),
+            )
+        )
+        if notification is None:
+            sender = reply.get("from")
+            card_text = reply.get("text")
+            hint = (
+                _TASK_ANSWER_HINT.search(card_text)
+                if isinstance(sender, dict)
+                and sender.get("is_bot") is True
+                and isinstance(card_text, str)
+                else None
+            )
+            if hint is None:
+                return None
+            ref = hint[1]
+            text = (
+                f"Yanıtınızı yanıt {ref}: … biçiminde yazın."
+                if is_tr
+                else f"Type your answer as answer {ref}: …"
+            )
+            tg_client.send_message(chat_id=chat_id, text=text)
+            return "owner_task_answer_usage"
+        task = session.scalar(scoped_tasks.where(OwnerTask.id == notification.subject_id))
+        version = int(notification.params["answer_version"])
+        body = raw_text
+
+    if not body:
+        reply_text = (
+            "Yanıtınızı yanıt T-xxxxxxxx: … biçiminde yazın."
+            if is_tr
+            else "Type your answer as answer T-xxxxxxxx: …"
+        )
+        action = "owner_task_answer_usage"
+    elif task is None or task.clarification is None:
+        reply_text = (
+            "Bu görev artık yanıt beklemiyor."
+            if is_tr
+            else "This task is no longer awaiting an answer."
+        )
+        action = "owner_task_answer_stale"
+    else:
+        request_id = uuid.uuid5(
+            uuid.NAMESPACE_OID,
+            f"tg:task-answer:{update_id or message.message_id}:{link.id}",
+        )
+        try:
+            with session.begin_nested():
+                owner_tasks.answer(
+                    session,
+                    clock,
+                    ctx,
+                    task.social_account_id,
+                    task.id,
+                    body,
+                    request_id,
+                    expected_version=version if version is not None else len(task.answers) + 1,
+                    commit=False,
+                )
+        except (AgentScopeError, AppError) as exc:
+            if isinstance(exc, AppError) and exc.code not in {"VERSION_CONFLICT", "CONFLICT_STATE"}:
+                raise
+            reply_text = (
+                "Bu görev sorusu artık güncel değil. Son bildirime yanıt verin."
+                if is_tr
+                else "This task question is out of date. Reply to the latest notification."
+            )
+            action = "owner_task_answer_stale"
+        else:
+            reply_text = (
+                "Yanıt kaydedildi. Sonucu buraya göndereceğim."
+                if is_tr
+                else "Answer saved. I’ll send the result here."
+            )
+            action = "owner_task_answered"
+
+    tg_client.send_message(chat_id=chat_id, text=reply_text)
+    return action
+
+
 def handle_linked_message(
     session: Session,
     clock: Clock,
@@ -343,6 +475,12 @@ def handle_linked_message(
     # -------------------------------------------------------------------------
     # 2.5 Owner Question Reply (Phase 7.5 / ADR-024)
     # -------------------------------------------------------------------------
+    task_answer = _handle_task_answer(
+        session, clock, ctx, link, message, raw_text, tg_client, is_tr, update_id
+    )
+    if task_answer is not None:
+        return task_answer
+
     matched_question: OwnerQuestion | None = None
     if message.reply_to_message:
         matched_question, is_question_reply = _resolve_replied_owner_question(
@@ -753,7 +891,7 @@ def _handle_agent_task(
             "🤖 <b>Talimat Alındı</b>\n\n"
             "Talimatınız yapay zeka asistanına iletildi:\n"
             f'<i>"{html.escape(raw_text)}"</i>\n\n'
-            "Durumu Pivoris üzerinden takip edebilirsiniz. Yeni bir görev için "
+            "Sonucu buraya göndereceğim. Yeni bir görev için "
             "mesajı <code>görev:</code> ile başlatın."
         )
     else:
@@ -761,6 +899,7 @@ def _handle_agent_task(
             "🤖 <b>Task Received</b>\n\n"
             "Your instruction has been submitted to the account agent:\n"
             f'<i>"{html.escape(raw_text)}"</i>\n\n'
+            "I’ll send the result here. "
             "Start a new message with <code>task:</code> to assign another task."
         )
     tg_client.send_message(chat_id=chat_id, text=reply, parse_mode="HTML")
@@ -815,6 +954,26 @@ def _handle_general_command(
     return "owner_command"
 
 
+_QUESTION_STATES = {
+    "answered": ("Yanıtlandı", "Answered"),
+    "cancelled": ("İptal edildi", "Cancelled"),
+    "expired": ("Süresi doldu", "Expired"),
+}
+
+
+def _stale_question_text(state: str, is_tr: bool) -> str:
+    heading = (
+        "⚠️ <b>Bu soru artık yanıt beklememektedir.</b>"
+        if is_tr
+        else "⚠️ <b>This question is no longer awaiting an answer.</b>"
+    )
+    label = _QUESTION_STATES.get(state)
+    if label is None:
+        return heading
+    status = "Mevcut durum" if is_tr else "Current status"
+    return f"{heading}\n\n{status}: {label[0 if is_tr else 1]}"
+
+
 def _handle_owner_question_answer(
     session: Session,
     clock: Clock,
@@ -829,16 +988,8 @@ def _handle_owner_question_answer(
     """Submit informational response to pending OwnerQuestion (ADR-024, Phase 7.5)."""
     now = clock.now()
     if question.state != "pending" or question.expires_at <= now:
-        state_desc = question.state if question.state != "pending" else "expired"
-        msg = (
-            f"⚠️ <b>Bu soru artık yanıt beklememektedir.</b>\n\n"
-            f"Mevcut durum: <code>{html.escape(state_desc)}</code>"
-            if is_tr
-            else (
-                f"⚠️ <b>This question is no longer awaiting an answer.</b>\n\n"
-                f"Current status: <code>{html.escape(state_desc)}</code>"
-            )
-        )
+        state = question.state if question.state != "pending" else "expired"
+        msg = _stale_question_text(state, is_tr)
         tg_client.send_message(chat_id=chat_id, text=msg, parse_mode="HTML")
         return "owner_question_stale"
 
@@ -869,6 +1020,20 @@ def _handle_owner_question_answer(
                 "This information will be used to generate a response for the customer."
             )
         )
+        thread = session.scalar(
+            select(AgentThread).where(
+                AgentThread.id == question.thread_id,
+                AgentThread.workspace_id == ctx.workspace_id,
+                AgentThread.social_account_id == question.social_account_id,
+            )
+        )
+        if thread and owner_requests_service.dm_window_closed(session, clock, thread):
+            msg = (
+                "✅ <b>Yanıtınız kaydedildi.</b> Müşteri tekrar yazana kadar yanıt gönderilemez."
+                if is_tr
+                else "✅ <b>Your answer was saved.</b> "
+                "A reply can be sent once the customer messages again."
+            )
         if offer is None:
             tg_client.send_message(chat_id=chat_id, text=msg, parse_mode="HTML")
         elif offer[1] is None:
@@ -891,16 +1056,7 @@ def _handle_owner_question_answer(
             tg_client.send_message(chat_id=chat_id, text=msg)
             return "owner_question_forbidden"
         if exc.code in ("OWNER_QUESTION_CLOSED", "VERSION_CONFLICT"):
-            state_desc = question.state
-            msg = (
-                f"⚠️ <b>Bu soru artık yanıt beklememektedir.</b>\n\n"
-                f"Mevcut durum: <code>{html.escape(state_desc)}</code>"
-                if is_tr
-                else (
-                    f"⚠️ <b>This question is no longer awaiting an answer.</b>\n\n"
-                    f"Current status: <code>{html.escape(state_desc)}</code>"
-                )
-            )
+            msg = _stale_question_text(question.state, is_tr)
             tg_client.send_message(chat_id=chat_id, text=msg, parse_mode="HTML")
             return "owner_question_stale"
         raise

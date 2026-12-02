@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agent.models import AgentThread, OwnerTask
 from app.approvals.action_tokens import ActionTokenService
 from app.approvals.models import Approval
 from app.core.clock import Clock
@@ -45,18 +46,32 @@ _LOCALIZED_NOTIFICATION_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         "tr": ("Onay süresi doldu", "Bekleyen bir onay isteğinin süresi doldu."),
         "en": ("Approval expired", "A pending approval request has expired."),
     },
+    "owner_task.needs_input": {
+        "tr": ("Asistanınız görev için bilgi bekliyor", ""),
+        "en": ("Your assistant needs information for a task", ""),
+    },
+    "owner_task.completed": {
+        "tr": ("Görev tamamlandı", "Görevin ayrıntılarını uygulamada görebilirsiniz."),
+        "en": ("Task completed", "Open the app to see the task details."),
+    },
+    "owner_task.failed": {
+        "tr": ("Görev tamamlanamadı", "Görevin ayrıntılarını uygulamada görebilirsiniz."),
+        "en": ("Task could not be completed", "Open the app to see the task details."),
+    },
     "owner_question.requested": {
         "tr": ("Asistanınızın bir sorusu var", "Yanıtlamak için uygulamayı açın."),
         "en": ("Your assistant has a question", "Open the app to answer it."),
     },
     "owner_question.window_closed": {
         "tr": (
-            "Bir soru yanıtsız kaldı",
-            "24 saatlik mesajlaşma penceresi kapandı. Ne olduğunu görmek için uygulamayı açın.",
+            "Yanıtınız kaydedildi",
+            "24 saatlik mesajlaşma penceresi kapandı. Müşteri tekrar yazana kadar "
+            "yanıt gönderilemez.",
         ),
         "en": (
-            "A question went unanswered",
-            "The 24-hour messaging window closed. Open the app to see what happened.",
+            "Your answer was saved",
+            "The 24-hour messaging window closed. A reply can be sent once the customer "
+            "messages again.",
         ),
     },
     "content.failed": {
@@ -150,6 +165,9 @@ def _notification_path(notification: Notification) -> str | None:
         return "more/settings#usage"
     if kind.startswith("billing."):
         return "more/settings/billing"
+    if kind.startswith("owner_task."):
+        task, account = segment("task_id"), segment("account_id")
+        return f"more/agent/tasks/{task}?account={account}" if task and account else "more/agent"
     if kind.startswith("owner_question."):
         question, account = segment("question_id"), segment("account_id")
         base = "more/agent/questions"
@@ -290,7 +308,7 @@ def _format_digest_text(notifications: list[Notification], locale: str | None) -
 def _stale_when_held(delivery: NotificationDelivery, result: DeliveryResult) -> DeliveryResult:
     """A send that was held overnight and is no longer needed in the morning (the approval was
     decided or expired, the question answered) is *skipped*, not failed: nothing was sent."""
-    stale = {"approval_not_pending", "question_not_pending"}
+    stale = {"approval_not_pending", "question_not_pending", "task_question_not_pending"}
     if (delivery.delivery_metadata or {}).get("deferred_until") and result.error_message in stale:
         return DeliveryResult(
             success=True,
@@ -298,6 +316,16 @@ def _stale_when_held(delivery: NotificationDelivery, result: DeliveryResult) -> 
             metadata={"send_state": "not_sent", "stale_at_send": result.error_message},
         )
     return result
+
+
+_APPROVAL_ACTION_NAMES = {
+    "command.pause_agent": ("Asistanı duraklat", "Pause the assistant"),
+    "command.update_fact": ("İşletme bilgisini güncelle", "Update business information"),
+    "command.update_brand_voice": ("Marka dilini güncelle", "Update brand voice"),
+    "command.reschedule_content": ("Paylaşımı yeniden planla", "Reschedule the post"),
+    "command.cancel_content": ("Paylaşımı iptal et", "Cancel the post"),
+    "command.make_price_card": ("Fiyat kartı oluştur", "Create a price card"),
+}
 
 
 def _format_notification_text(notification: Notification, locale: str | None = None) -> str:
@@ -327,15 +355,13 @@ def _format_notification_text(notification: Notification, locale: str | None = N
         lines.append("")
         lines.append(body)
 
-    other_params = {
-        k: v
-        for k, v in params.items()
-        if k not in ("title", "message", "body", "link_url", "summary")
-    }
-    if other_params:
-        lines.append("")
-        for k, v in other_params.items():
-            lines.append(f"• <i>{html.escape(str(k))}</i>: {html.escape(str(v))}")
+    if notification.type == "approval.expired":
+        action = _APPROVAL_ACTION_NAMES.get(str(params.get("action")))
+        if action:
+            label = "İşlem" if is_tr else "Action"
+            lines.append(f"{label}: {action[0 if is_tr else 1]}")
+    if notification.type.startswith("owner_task.") and notification.subject_id:
+        lines.append(f"<code>T-{notification.subject_id.hex[:8]}</code>")
 
     return "\n".join(lines)
 
@@ -1076,7 +1102,7 @@ def _deliver_owner_question_notification(
         "business_policy": "İşletme Politikası" if is_tr else "Business Policy",
         "other": "Genel Bilgi" if is_tr else "General Info",
     }
-    category = category_names.get(question.required_info, question.required_info.title())
+    category = category_names.get(question.required_info)
 
     q_heading = "Asistanınız Bilgi Bekliyor" if is_tr else "Your Assistant Needs Information"
     q_ref = f"Q-{str(question.id)[:8]}"
@@ -1086,10 +1112,12 @@ def _deliver_owner_question_notification(
         title,
         "",
         f"• <b>{'Hesap' if is_tr else 'Account'}:</b> {html.escape(account_name)}",
-        f"• <b>{'Kategori' if is_tr else 'Category'}:</b> {html.escape(category)}",
         f"• <b>{'Referans' if is_tr else 'Ref'}:</b> <code>{q_ref}</code>",
         f"• <b>{'Soru' if is_tr else 'Question'}:</b>\n<blockquote>{q_body}</blockquote>",
     ]
+
+    if category:
+        lines.insert(3, f"• <b>{'Kategori' if is_tr else 'Category'}:</b> {html.escape(category)}")
 
     if question.source_message_id:
         source_msg = session.get(Message, question.source_message_id)
@@ -1301,7 +1329,38 @@ class TelegramChannel(OwnerChannel):
             return _terminal("Recipient missing Telegram chat ID", send_state="not_sent")
 
         locale = "tr" if (recipient.ui_locale or "tr").lower().startswith("tr") else "en"
-        if notification.type in QUOTA_TEXT:
+        if notification.type == "owner_task.needs_input":
+            task = session.scalar(
+                select(OwnerTask)
+                .join(AgentThread, AgentThread.id == OwnerTask.thread_id)
+                .where(
+                    OwnerTask.id == notification.subject_id,
+                    OwnerTask.workspace_id == delivery.workspace_id,
+                    OwnerTask.requester_user_id == recipient.user_id,
+                    AgentThread.workspace_id == delivery.workspace_id,
+                    AgentThread.social_account_id == OwnerTask.social_account_id,
+                    AgentThread.state == "waiting_owner",
+                )
+            )
+            if (
+                task is None
+                or not task.clarification
+                or str(len(task.answers) + 1) != notification.params.get("answer_version")
+            ):
+                return _stale_when_held(
+                    delivery, _terminal("task_question_not_pending", send_state="not_sent")
+                )
+            hint = (
+                "Yanıtlamak için bu mesaja <b>Yanıtla (Reply)</b> yapın veya "
+                f"<code>yanıt T-{task.id.hex[:8]}: …</code> yazın."
+                if locale == "tr"
+                else "<b>Reply</b> to this message or type "
+                f"<code>answer T-{task.id.hex[:8]}: …</code>."
+            )
+            heading = _format_notification_text(notification, recipient.ui_locale)
+            body = html.escape(_clip(task.clarification, 600))
+            text = f"{heading}\n\n<blockquote>{body}</blockquote>\n\n{hint}"
+        elif notification.type in QUOTA_TEXT:
             title, body = QUOTA_TEXT[notification.type][locale]
             text = f"<b>{title}</b>\n\n{body}"
         else:

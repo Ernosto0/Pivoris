@@ -88,8 +88,8 @@ class _DeferredTelegramClient:
 # Bot replies about linking. Before linking the bot only knows the Telegram app language
 # (Turkish unless it is English); once linked, replies follow the user's Pivoris locale.
 _SETTINGS_PATH = {
-    "tr": "Ayarlar → Instagram bağlantısı",
-    "en": "Settings → Instagram connection",
+    "tr": "Çalışma alanı → Instagram bağlantısı",
+    "en": "Workspace → Instagram connection",
 }
 _TEXTS: dict[str, dict[str, str]] = {
     "tr": {

@@ -35,17 +35,23 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.agent import owner_tasks
+from app.agent.models import AccountAgent, AgentEvent
+from app.agent.repository import scoped_account, scoped_thread
 from app.core.db import set_tenant_context
 from app.identity.models import ChannelLink
 from app.integrations.channels import registry
 from app.integrations.channels.base import ChannelRecipient
-from app.integrations.channels.telegram import TelegramChannel, TelegramClient
+from app.integrations.channels.telegram import TelegramChannel, TelegramClient, process_update
+from app.integrations.llm.fake import FakeLLMProvider
 from app.jobs.models import Job
 from app.jobs.testing import run_due_jobs
 from app.notifications import service as notifications
 from app.notifications.catalog import TELEGRAM_TYPES
 from app.notifications.models import Notification, NotificationDelivery
+from tests.helpers.content import connect_account
 from tests.helpers.env import Env
+from tests.integration.agent.test_coordinator import deps, result
 
 TG_CHAT_ID = "777001"
 BOT_TOKEN = "synthetic-tg-bot-token-secret"
@@ -226,15 +232,116 @@ def test_every_supported_telegram_type_is_delivered(
     env: Env, bot_api: BotApi, factory: sessionmaker[Session]
 ) -> None:
     link_owner(env)
-    for kind in sorted(TELEGRAM_TYPES):
+    # The task clarification has a domain record and a version check, covered below.
+    generic_types = TELEGRAM_TYPES - {"owner_task.needs_input"}
+    for kind in sorted(generic_types):
         notify(env, kind)
     work(env, factory)
     assert {d.status for d in deliveries(env)} == {"delivered"}
-    assert len(bot_api.requests) == len(TELEGRAM_TYPES)
+    assert len(bot_api.requests) == len(generic_types)
     for request in bot_api.requests:
         keyboard = request["reply_markup"]["inline_keyboard"]
         assert keyboard[0][0]["url"].startswith("http")
         assert f"/w/{env.workspace.id}/" in keyboard[0][0]["url"]
+
+
+@pytest.mark.parametrize(
+    ("terminal_step", "phase", "explicit"),
+    [("complete", "completed", False), ("handoff", "failed", True)],
+)
+def test_owner_task_question_and_outcome_round_trip(
+    env, bot_api, factory, monkeypatch, terminal_step, phase, explicit
+):
+    link = link_owner(env)
+    social = connect_account(env)
+    # Keep the real delivery policy without calling either external provider.
+    social.provider_kind = "meta"
+    account = env.session.scalar(
+        select(AccountAgent).where(AccountAgent.social_account_id == social.id)
+    )
+    account.state, account.controller_mode = "active", "agent"
+    env.session.commit()
+    fake = FakeLLMProvider()
+    monkeypatch.setattr("app.agent.jobs.deps_for", lambda _: deps(factory, env.clock, fake))
+    fake.queue_step(
+        result("tool", tool_name="task.clarify", tool_arguments={"question": "Which image?"})
+    )
+    task = owner_tasks.submit(
+        env.session, env.clock, env.ctx(env.owner), social.id, "Prepare a post", uuid.uuid4()
+    )
+    work(env, factory)
+    (delivery,) = deliveries(env)
+    assert delivery.status == "delivered"
+    notice = env.session.get(Notification, delivery.notification_id)
+    assert notice.type == "owner_task.needs_input"
+    notice.read_at = env.clock.now()
+    env.session.flush()
+    scoped_account(env.session, task.workspace_id, social.id, lock=True)
+    thread = scoped_thread(env.session, task.workspace_id, social.id, task.thread_id, lock=True)
+    owner_tasks.notify_state(env.session, env.clock, thread, "waiting_owner")
+    env.session.commit()
+    work(env, factory)
+    (question,) = bot_api.requests
+    assert "Which image?" in question["text"]
+    assert f"T-{task.id.hex[:8]}" in question["text"]
+    ((button,),) = question["reply_markup"]["inline_keyboard"]
+    assert button["url"].endswith(f"/more/agent/tasks/{task.id}?account={social.id}")
+
+    def answer(update_id, text, reply_id=None, reply_text=None):
+        chat = {"id": int(link.channel_chat_id), "type": "private"}
+        message = {
+            "message_id": update_id,
+            "date": 1700000000,
+            "chat": chat,
+            "from": {"id": chat["id"]},
+            "text": text,
+        }
+        if reply_id is not None:
+            message["reply_to_message"] = {
+                "message_id": reply_id,
+                "text": reply_text,
+                "from": {"is_bot": True},
+            }
+        return process_update(
+            env.session,
+            env.clock,
+            {"update_id": update_id, "message": message},
+            client=make_client(bot_api),
+        )
+
+    answer(9000, "Thanks!")
+    env.session.refresh(task)
+    assert task.clarification == "Which image?"
+    answer_id = int(delivery.delivery_metadata["message_id"])
+    early = answer(9002, "The first one", answer_id + 100, question["text"])
+    assert early.action == "owner_task_answer_usage"
+    assert f"T-{task.id.hex[:8]}" in bot_api.requests[-1]["text"]
+    env.session.refresh(task)
+    assert not task.answers
+    bot_api.default = (200, {"ok": True, "result": {"message_id": 5002}})
+    text = f"yanıt T-{task.id.hex[:8]}: The first one" if explicit else "The first one"
+    reply_id = None if explicit else answer_id
+    assert answer(9001, text, reply_id).action == "owner_task_answered"
+    assert answer(9001, text, reply_id).status == "duplicate"
+    fake.queue_step(result(terminal_step))
+    work(env, factory)
+    env.session.expire_all()
+    assert len(task.answers) == 1
+    assert (
+        len(
+            env.session.scalars(
+                select(AgentEvent).where(
+                    AgentEvent.thread_id == task.thread_id, AgentEvent.kind == "owner_task_answer"
+                )
+            ).all()
+        )
+        == 1
+    )
+    assert owner_tasks.outcome(env.session, task)[0] == phase
+    observed_types = [
+        env.session.get(Notification, d.notification_id).type for d in deliveries(env)
+    ]
+    assert observed_types == ["owner_task.needs_input", f"owner_task.{phase}"]
 
 
 def test_quiet_hours_hold_decisions_skip_the_rest_and_bypass_the_urgent(

@@ -252,6 +252,9 @@ describe("Owner Messaging Channel Settings (Telegram)", () => {
 
     // Confirmation bottom sheet
     expect(await screen.findByText("Telegram bağlantısını kaldır")).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Telegram bağlantınızı kaldırmak istediğinizden emin misiniz/),
+    ).toHaveLength(1);
     const confirmBtn = screen.getByRole("button", { name: "Evet, bağlantıyı kaldır" });
     await user.click(confirmBtn);
 
@@ -311,7 +314,8 @@ describe("Notification Channel Preferences (Explicit Channel Choice)", () => {
 
     expect(await screen.findByText("Bildirim kanalları")).toBeInTheDocument();
     const appOnlyBtn = screen.getByTestId("app-only-button");
-    expect(appOnlyBtn).toBeInTheDocument();
+    expect(appOnlyBtn).toHaveAccessibleName("Yalnızca uygulamaya geç");
+    expect(screen.queryByTestId("app-only-active-notice")).not.toBeInTheDocument();
 
     await user.click(appOnlyBtn);
 

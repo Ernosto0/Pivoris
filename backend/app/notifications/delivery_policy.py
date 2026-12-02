@@ -23,6 +23,7 @@ IMMEDIATE_TYPES: frozenset[str] = frozenset(
         "owner_question.created",
         "owner_question.requested",
         "owner_question.window_closed",
+        "owner_task.needs_input",
         "system.integration_error",
         "account.needs_reauth",
         "billing.paused",
@@ -43,6 +44,8 @@ QUIET_HOURS_TYPES: frozenset[str] = frozenset(
         "content.scheduled",
         "content.on_hold",
         "content.failed",
+        "owner_task.completed",
+        "owner_task.failed",
         "conversation.needs_human",
         "reply.failed",
         "account.degraded",
@@ -62,11 +65,17 @@ ROUTINE_INFO_TYPES: frozenset[str] = frozenset(
     }
 )
 
-# Overnight, an owner decision that someone is waiting for is held and delivered when quiet hours
+# Overnight, owner decisions and task outcomes are held and delivered when quiet hours
 # end (Telegram only; Web Push and WhatsApp keep their documented "held = not replayed" rule).
 # Every other quiet-hours type is skipped and later summarised in one morning digest.
 QUIET_HOURS_DEFERRED_TYPES: frozenset[str] = frozenset(
-    {"approval.requested", "owner_question.requested"}
+    {
+        "approval.requested",
+        "owner_question.requested",
+        "owner_task.needs_input",
+        "owner_task.completed",
+        "owner_task.failed",
+    }
 )
 DEFERRING_CHANNELS: frozenset[str] = frozenset({"telegram"})
 
@@ -215,8 +224,8 @@ def evaluate_delivery_policy(
     3. Critical notifications bypass quiet hours and push immediately.
     4. Time-sensitive approval requests (< 2h to expiry) bypass quiet hours and push immediately.
     5. Non-critical notifications during quiet hours are marked 'skipped_quiet_hours' (and, on
-       Telegram, summarised at ``digest_at``), except an approval or owner question on
-       Telegram: it stays 'pending' and is delivered at ``deliver_at``, the end of quiet hours.
+       Telegram, summarised at ``digest_at``), except a Telegram approval request, owner
+       question or task notification: it stays 'pending' and is delivered at ``deliver_at``.
     6. Non-quiet notifications in IMMEDIATE_TYPES or QUIET_HOURS_TYPES are pushed ('pending').
     """
     if channel == "web":

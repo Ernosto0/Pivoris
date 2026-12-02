@@ -74,6 +74,24 @@ _SPECS = (
         "owner_question.window_closed:{question_id}",
     ),
     NotificationSpec(
+        "owner_task.failed",
+        ATTENTION,
+        "requester with commands.use",
+        "owner_task.failed:{task_id}",
+    ),
+    NotificationSpec(
+        "owner_task.completed",
+        INFO,
+        "requester with commands.use",
+        "owner_task.completed:{task_id}",
+    ),
+    NotificationSpec(
+        "owner_task.needs_input",
+        ATTENTION,
+        "requester with commands.use",
+        "owner_task.needs_input:{task_id}:{answers_count}",
+    ),
+    NotificationSpec(
         "approval.requested", ATTENTION, "approval's required permission", "approval:{approval_id}"
     ),
     NotificationSpec(
@@ -169,6 +187,9 @@ PUSH_TYPES: dict[str, str] = {
     "account.needs_reauth": "failures",
 }
 
+# Owner-task notifications are Telegram and in-app only. Web Push and WhatsApp omit all
+# three types from their supported catalog and fixed payload/template allowlists.
+
 # WhatsApp (F-06, ADR-027): the same types as Web Push (excluding hosted billing, whose utility
 # templates require separate Meta approval) plus the daily summary. Linking the number is
 # the opt-in (there is no per-category preference yet). The text is fixed per type, in
@@ -180,8 +201,8 @@ WHATSAPP_TYPES: frozenset[str] = frozenset(
     "report.morning_briefing_ready",
 }
 
-# Telegram (ADR-012, Session 01): approvals, owner questions, operational failures, quota/billing
-# warnings and existing report-ready notifications. Routine info notifications and weekly
+# Telegram (ADR-012): approvals, owner questions, owner task notifications, quota/billing
+# and operational warnings, and report-ready notifications. Routine info and weekly
 # delegation suggestions stay in-app.
 TELEGRAM_TYPES: frozenset[str] = frozenset(
     {
@@ -189,6 +210,9 @@ TELEGRAM_TYPES: frozenset[str] = frozenset(
         "approval.expired",
         "owner_question.requested",
         "owner_question.window_closed",
+        "owner_task.needs_input",
+        "owner_task.completed",
+        "owner_task.failed",
         "content.failed",
         "content.on_hold",
         "reply.failed",

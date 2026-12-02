@@ -13,6 +13,35 @@ from app.core.narrator import narrate_fallback
 from app.integrations.channels.base import ChannelRecipient
 from app.integrations.channels.confirmation_text import render_confirmation
 
+_CLARIFICATION_QUESTIONS = {
+    "command.clarify.which_fact": (
+        "Hangi işletme bilgisini kastettiniz?",
+        "Which business fact did you mean?",
+    ),
+    "command.clarify.which_value": ("Hangi tutarı kastettiniz?", "Which amount did you mean?"),
+    "command.clarify.which_content": ("Hangi paylaşımı kastettiniz?", "Which post did you mean?"),
+}
+_CLARIFICATION_TTL = (
+    "Açıklama isteği 30 dakika geçerlidir.",
+    "This request is valid for 30 minutes.",
+)
+
+
+def _clarification_question(clarification: dict[str, Any], is_tr: bool) -> str:
+    fallback = ("Detay vermeniz gerekiyor.", "Please provide more detail.")
+    question = _CLARIFICATION_QUESTIONS.get(clarification.get("question_key") or "", fallback)
+    return str(clarification.get("question") or question[0 if is_tr else 1])
+
+
+def _clarification_options(clarification: dict[str, Any], is_tr: bool, *, escape: bool) -> str:
+    labels = [option["label"] for option in clarification.get("options", [])]
+    if not labels:
+        return ""
+    heading = "Seçenekler" if is_tr else "Options"
+    return "\n".join(
+        [heading, *(f"• {html.escape(label) if escape else label}" for label in labels)]
+    )
+
 
 def format_command_for_telegram(
     command: Any,
@@ -43,17 +72,28 @@ def format_command_for_telegram(
 
     if status == "needs_clarification":
         clarification = getattr(command, "clarification", {}) or {}
-        q_text = clarification.get("question") or (
-            "Detay vermeniz gerekiyor." if is_tr else "Please clarify:"
-        )
+        q_text = _clarification_question(clarification, is_tr)
         heading = "Açıklama Gerekiyor" if is_tr else "Clarification Needed"
-        # The offered options cannot be picked in chat, so say how to go on.
+        options = _clarification_options(clarification, is_tr, escape=True)
         how = (
             "Mesajınızı daha ayrıntılı yazın veya Pivoris uygulamasından yanıtlayın."
             if is_tr
             else "Send a more detailed message, or answer in the Pivoris app."
         )
-        text = f"❓ <b>{heading}</b>\n\n{html.escape(str(q_text))}\n\n{how}"
+        if options:
+            how = (
+                "İsteğinizi seçeneklerden birini belirterek yeniden yazın "
+                "veya Pivoris uygulamasından yanıtlayın."
+                if is_tr
+                else "Repeat your full request with one of these options, "
+                "or answer in the Pivoris app."
+            )
+        ttl = _CLARIFICATION_TTL[0 if is_tr else 1]
+        text = "\n\n".join(
+            part
+            for part in (f"❓ <b>{heading}</b>", html.escape(q_text), options, how, ttl)
+            if part
+        )
         return text, None
 
     if status == "awaiting_confirmation":
@@ -125,10 +165,12 @@ def format_command_for_whatsapp(command: Any, recipient: ChannelRecipient) -> st
 
     if status == "needs_clarification":
         clarification = getattr(command, "clarification", {}) or {}
-        q_text = clarification.get("question") or (
-            "Lütfen detay belirtin." if is_tr else "Please clarify:"
-        )
-        return f"*❓ {'Açıklama Gerekiyor' if is_tr else 'Clarification Needed'}*\n\n{q_text}"
+        q_text = _clarification_question(clarification, is_tr)
+        heading = "Açıklama Gerekiyor" if is_tr else "Clarification Needed"
+        options = _clarification_options(clarification, is_tr, escape=False)
+        ttl = _CLARIFICATION_TTL[0 if is_tr else 1]
+        how = "Pivoris uygulamasından yanıtlayın." if is_tr else "Answer in the Pivoris app."
+        return "\n\n".join(part for part in (f"*❓ {heading}*", q_text, options, how, ttl) if part)
 
     if status == "awaiting_confirmation":
         resolution = getattr(command, "resolution", {}) or {}

@@ -476,6 +476,17 @@ answers have independent request IDs. It records at most eight clarification ans
 and atomically emits a wake. Replays are idempotent; stale/different answers conflict.
 Answers are information only and cannot approve publication.
 
+Entering waiting_owner with a task clarification creates owner_task.needs_input
+for the requester. Reaching completed or failed creates owner_task.completed or
+owner_task.failed. These notifications are written in the session transition
+transaction, use current requester membership, and carry only the task/account
+references and, for a clarification, the answer version. Telegram resolves and
+renders the current clarification from the scoped task. On a DM thread, a wake
+from a stored owner answer on a closed standard messaging window can complete
+a queued or waiting-owner goal with window_closed before claiming a model step.
+The recorded answer remains subject to the usual evidence checks if a later
+DM creates a fresh goal.
+
 Migration `0029` stores owner tasks. Additive `0030` stores bounded read/selection receipts,
 clarifications/answers, and durable content intents on actions. No migrated account is
 activated or given new grants. Existing manual submission/self-approval remains the

@@ -14,6 +14,7 @@ from app.core.errors import AppError
 from app.identity.models import User, Workspace, WorkspaceMember
 from app.identity.permissions import has_permission
 from app.identity.service import workspace_context
+from app.integrations.instagram.models import SocialAccount
 
 
 def submit(
@@ -112,9 +113,12 @@ def answer(
     request_id: uuid.UUID,
     expected_version: int,
     *,
+    commit: bool = True,
     media_asset_id: uuid.UUID | None = None,
     content_id: uuid.UUID | None = None,
 ) -> OwnerTask:
+    if not has_permission(ctx.role, "commands.use"):
+        raise AppError("FORBIDDEN", permission="commands.use")
     scoped_account(db, ctx.workspace_id, account_id, lock=True)
     task = get(db, ctx, account_id, task_id)
     for prior in task.answers:
@@ -128,7 +132,13 @@ def answer(
             return task
     if expected_version != len(task.answers) + 1:
         raise AppError("VERSION_CONFLICT")
-    if not task.clarification or len(task.answers) >= 8 or not text.strip():
+    status, _ = outcome(db, task)
+    if (
+        status in {"completed", "cancelled", "failed"}
+        or not task.clarification
+        or len(task.answers) >= 8
+        or not text.strip()
+    ):
         raise AppError("CONFLICT_STATE", entity="owner_task", status="no_pending_question")
     task.answers = [
         *task.answers,
@@ -158,7 +168,8 @@ def answer(
         source_version=len(task.answers) + 1,
         clock=clock,
     )
-    db.commit()
+    if commit:
+        db.commit()
     return task
 
 
@@ -199,7 +210,9 @@ def get(db: Session, ctx: WorkspaceContext, account_id: uuid.UUID, task_id: uuid
     if ctx.actor.type != "user" or ctx.actor.id is None:
         raise AppError("FORBIDDEN", permission="commands.use")
     task = db.scalar(
-        select(OwnerTask).where(
+        select(OwnerTask)
+        .execution_options(populate_existing=True)
+        .where(
             OwnerTask.id == task_id,
             OwnerTask.workspace_id == ctx.workspace_id,
             OwnerTask.social_account_id == account_id,
@@ -239,6 +252,51 @@ def for_thread(db: Session, thread: AgentThread) -> OwnerTask:
     if task is None or thread.surface != "owner_task":
         raise AgentScopeError("owner task thread missing")
     return task
+
+
+def notify_state(db: Session, clock: Clock, thread: AgentThread, state: str) -> None:
+    """Record a task event while the coordinator holds the account and thread locks."""
+    from app.notifications.models import Notification
+    from app.notifications.service import notify
+
+    task = for_thread(db, thread)
+    ctx = current_context(db, task)
+    if ctx is None:
+        return
+    kind = f"owner_task.{'needs_input' if state == 'waiting_owner' else state}"
+    params = {"account_id": str(task.social_account_id), "task_id": str(task.id)}
+    dedup_key = f"{kind}:{task.id}"
+    if state == "waiting_owner":
+        params["answer_version"] = str(len(task.answers) + 1)
+        dedup_key += f":{len(task.answers)}"
+    if db.scalar(
+        select(Notification.id)
+        .where(
+            Notification.workspace_id == task.workspace_id,
+            Notification.recipient_user_id == task.requester_user_id,
+            Notification.dedup_key == dedup_key,
+        )
+        .limit(1)
+    ):
+        return
+    account = db.scalar(
+        select(SocialAccount).where(
+            SocialAccount.id == task.social_account_id,
+            SocialAccount.workspace_id == task.workspace_id,
+        )
+    )
+    notify(
+        db,
+        clock,
+        ctx,
+        recipient_user_id=task.requester_user_id,
+        type=kind,
+        params=params,
+        subject_type="owner_task",
+        subject_id=task.id,
+        dedup_key=dedup_key,
+        is_simulated=bool(account and account.provider_kind == "mock"),
+    )
 
 
 def outcome(db: Session, task: OwnerTask) -> tuple[str, str | None]:

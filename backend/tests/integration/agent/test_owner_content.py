@@ -19,6 +19,7 @@ from app.identity.models import WorkspaceMember
 from app.integrations.llm.base import LLMUsage
 from app.integrations.llm.fake import FakeLLMProvider
 from app.integrations.llm.steps import LLMStepResult
+from app.notifications.models import Notification
 from tests.helpers.content import connect_account, make_media, submittable_item
 from tests.helpers.env import build_env
 
@@ -391,6 +392,12 @@ def test_real_loop_clarifies_then_resumes(setup, shared_session_factory, setting
     assert "2026-01-15T15:00:00+03:00" in fake.step_calls[0].messages[0].content
     env.session.expire_all()
     assert env.session.get(type(task), task.id).clarification == "Which image?"
+    notice = env.session.scalar(
+        select(Notification).where(
+            Notification.subject_id == task.id, Notification.type == "owner_task.needs_input"
+        )
+    )
+    assert notice and notice.dedup_key == f"owner_task.needs_input:{task.id}:0"
     owner_tasks.answer(
         env.session,
         env.clock,
@@ -405,6 +412,11 @@ def test_real_loop_clarifies_then_resumes(setup, shared_session_factory, setting
     run_activation(runner, env.workspace.id, task.thread_id, build_default_broker())
     env.session.expire_all()
     assert owner_tasks.outcome(env.session, task)[0] == "completed"
+    assert env.session.scalar(
+        select(Notification).where(
+            Notification.subject_id == task.id, Notification.type == "owner_task.completed"
+        )
+    )
 
 
 def test_ambiguous_media_requires_requester_selection_and_stale_answers_fail(setup):

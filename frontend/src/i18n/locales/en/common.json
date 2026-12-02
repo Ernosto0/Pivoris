@@ -868,6 +868,7 @@
     "preferencesTitle": "Notification channels",
     "preferencesDesc": "Choose where you receive approval and alert notifications. In-app notifications are always active.",
     "appOnly": "App only",
+    "switchToAppOnly": "Switch to app-only",
     "appOnlyActive": "Only in-app notifications are active",
     "appOnlyDesc": "External channels are turned off; all notifications and approvals are managed inside the web app.",
     "disabled": "Disabled",

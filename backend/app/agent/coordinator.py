@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import String, select
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.orm import Session
 
 from app.agent import transitions
@@ -17,6 +18,7 @@ from app.agent.models import (
     ACTIVE_RUN_STATES,
     AccountAgent,
     AgentAction,
+    AgentEvent,
     AgentSession,
     AgentStep,
     AgentThread,
@@ -87,7 +89,8 @@ def set_state(
     db.flush()
     if state in {"completed", "failed", "cancelled"}:
         thread.current_goal_key = f"event:{thread.event_cursor}"
-    if goal.status != state:
+    changed = goal.status != state
+    if changed:
         transitions.transition_session(
             db,
             workspace_id=goal.workspace_id,
@@ -117,6 +120,14 @@ def set_state(
         )
         db.refresh(thread)
     goal.outcome_code = reason
+    if (
+        changed
+        and thread.surface == "owner_task"
+        and state in {"waiting_owner", "completed", "failed"}
+    ):
+        from app.agent.owner_tasks import notify_state
+
+        notify_state(db, deps.clock, thread, state)
 
 
 def step_state(db: Session, deps: RunnerDeps, step: AgentStep, state: str) -> None:
@@ -152,6 +163,9 @@ def claim(deps: RunnerDeps, workspace_id: uuid.UUID, thread_id: uuid.UUID) -> Cl
             .with_for_update()
         )
         if goal is None:
+            # A terminal goal records the last consumed cursor in the thread's goal key.
+            previous_cursor = (thread.current_goal_key or "").removeprefix("event:")
+            cursor_floor = int(previous_cursor) if previous_cursor.isdecimal() else 0
             if thread.current_goal_key == f"event:{thread.event_cursor}":
                 return None
             goal = AgentSession(
@@ -163,6 +177,13 @@ def claim(deps: RunnerDeps, workspace_id: uuid.UUID, thread_id: uuid.UUID) -> Cl
             db.add(goal)
             db.flush()
             thread.current_goal_key = goal.goal_key
+        else:
+            cursor_floor = goal.activation_cursor
+        if goal.status in {"queued", "waiting_owner"} and finish_closed_owner_answer(
+            db, deps, goal, thread, cursor_floor
+        ):
+            db.commit()
+            return None
         if thread.surface in {"dm", "comment"} and (
             stop_reason := usage.pause_reason(db, deps.clock, workspace_id)
         ):
@@ -280,6 +301,49 @@ def claim(deps: RunnerDeps, workspace_id: uuid.UUID, thread_id: uuid.UUID) -> Cl
         )
         db.commit()
         return Claim(step.id, step.claim_token, context)
+
+
+def finish_closed_owner_answer(
+    db: Session, deps: RunnerDeps, goal: AgentSession, thread: AgentThread, cursor_floor: int
+) -> bool:
+    from app.identity.service import workspace_context
+    from app.owner_requests.models import OwnerQuestion
+    from app.owner_requests.service import dm_window_closed, notify
+
+    if not dm_window_closed(db, deps.clock, thread):
+        return False
+    query = (
+        select(OwnerQuestion)
+        .join(AgentEvent, AgentEvent.source_id == sql_cast(OwnerQuestion.id, String))
+        .where(
+            OwnerQuestion.workspace_id == thread.workspace_id,
+            OwnerQuestion.social_account_id == thread.social_account_id,
+            OwnerQuestion.thread_id == thread.id,
+            OwnerQuestion.state == "answered",
+            AgentEvent.workspace_id == thread.workspace_id,
+            AgentEvent.social_account_id == thread.social_account_id,
+            AgentEvent.thread_id == thread.id,
+            AgentEvent.cursor > cursor_floor,
+            AgentEvent.source_kind == "owner_question",
+            AgentEvent.kind == "owner_answer",
+        )
+    )
+    if goal.status == "waiting_owner" and goal.wake_ref:
+        query = query.order_by((AgentEvent.source_id == goal.wake_ref).desc())
+    question = db.scalar(query.order_by(AgentEvent.cursor.desc()).limit(1))
+    if question is None:
+        return False
+    set_state(db, deps, goal, thread, "completed", reason="window_closed")
+    workspace = db.get(Workspace, thread.workspace_id)
+    if workspace is not None:
+        notify(
+            db,
+            deps.clock,
+            workspace_context(workspace, ActorRef.system(), None),
+            question,
+            "owner_question.window_closed",
+        )
+    return True
 
 
 def enabled(account: AccountAgent, thread: AgentThread) -> bool:

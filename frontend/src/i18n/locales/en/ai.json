@@ -224,6 +224,9 @@
       "account_degraded": "Instagram connection is unstable. Sending and publishing pause for a few minutes and resume automatically.",
       "account_recovered": "Instagram connection is working again. Waiting replies are being sent.",
       "member_joined": "{{name}} joined the workspace",
+      "owner_task_needs_input": "Your assistant needs information for a task.",
+      "owner_task_completed": "Your task is complete.",
+      "owner_task_failed": "Your assistant could not complete the task.",
       "owner_question_requested": "A customer request needs business information.",
       "owner_question_expired": "An information request expired.",
       "owner_question_window_closed": "The answer is saved. The customer must reopen the messaging window."

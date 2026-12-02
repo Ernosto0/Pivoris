@@ -35,6 +35,12 @@ export function describeNotification(
       return t("billing.notifications.paused");
     case "billing.activated":
       return t("billing.notifications.activated");
+    case "owner_task.needs_input":
+      return t("notifications.type.owner_task_needs_input");
+    case "owner_task.completed":
+      return t("notifications.type.owner_task_completed");
+    case "owner_task.failed":
+      return t("notifications.type.owner_task_failed");
     case "owner_question.requested":
       return t("notifications.type.owner_question_requested");
     case "owner_question.expired":

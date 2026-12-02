@@ -224,6 +224,9 @@
       "account_degraded": "Instagram bağlantısı kararsız. Gönderim ve paylaşım birkaç dakika duraklatıldı, otomatik devam edecek.",
       "account_recovered": "Instagram bağlantısı yeniden çalışıyor. Bekleyen yanıtlar gönderiliyor.",
       "member_joined": "{{name}} çalışma alanına katıldı",
+      "owner_task_needs_input": "Asistanınız görev için bilgi bekliyor.",
+      "owner_task_completed": "Göreviniz tamamlandı.",
+      "owner_task_failed": "Asistanınız görevi tamamlayamadı.",
       "owner_question_requested": "Bir müşteri talebi işletme bilgisi gerektiriyor.",
       "owner_question_expired": "Bir bilgi talebinin süresi doldu.",
       "owner_question_window_closed": "Yanıt kaydedildi. Müşterinin mesajlaşma penceresini yeniden açması gerekiyor."

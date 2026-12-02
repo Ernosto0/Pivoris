@@ -1,5 +1,6 @@
 """A command sent from Telegram gets one reply, its outcome, and no "received" message."""
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -8,6 +9,8 @@ from app.core.config import get_settings
 from app.core.ids import new_id
 from app.identity.models import ChannelLink
 from app.integrations.channels import registry
+from app.integrations.channels.base import ChannelRecipient
+from app.integrations.channels.formatting import format_command_for_telegram
 from app.integrations.channels.telegram import TelegramChannel, process_update
 from app.integrations.llm.errors import LLMRefusal, LLMTransientError
 from tests.integration.commands.conftest import CommandEnv
@@ -104,6 +107,34 @@ def test_a_command_waiting_for_the_owner_is_answered(
 
     (reply,) = telegram.sent
     assert expected in reply["text"]
+
+
+@pytest.mark.parametrize("locale", ["en", "tr"])
+def test_clarification_offers_stored_options_and_expiry(locale: str) -> None:
+    command = SimpleNamespace(
+        status="needs_clarification",
+        clarification={
+            "question_key": "command.clarify.which_fact",
+            "options": [
+                {"id": "a", "label": "Reformer Pilates <4 sessions>"},
+                {"id": "b", "label": "Reformer Pilates 8 sessions"},
+            ],
+        },
+    )
+    recipient = ChannelRecipient(
+        user_id=new_id(), workspace_id=new_id(), channel="telegram", ui_locale=locale
+    )
+    text, markup = format_command_for_telegram(command, recipient)
+    assert text and markup is None
+    assert "Reformer Pilates &lt;4 sessions&gt;" in text
+    assert "Reformer Pilates 8 sessions" in text
+    instructions = (
+        "İsteğinizi seçeneklerden birini belirterek yeniden yazın"
+        if locale == "tr"
+        else "Repeat your full request with one of these options"
+    )
+    assert instructions in text
+    assert ("30 dakika" if locale == "tr" else "30 minutes") in text
 
 
 def test_a_refused_interpretation_is_answered(cmd: CommandEnv, telegram: RecordingTelegram) -> None:

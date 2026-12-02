@@ -7,6 +7,12 @@ export function notificationTarget(workspaceId: string, notification: AppNotific
   const params = (notification.params && typeof notification.params === "object" ? notification.params : {}) as Record<string, unknown>;
   if (notification.type.startsWith("quota.")) return `${base}/more/settings#usage`;
   if (notification.type.startsWith("billing.")) return `${base}/more/settings/billing`;
+  if (notification.type.startsWith("owner_task.")) {
+    const { account_id: account, task_id: task } = params;
+    return typeof account === "string" && typeof task === "string"
+      ? `${base}/more/agent/tasks/${encodeURIComponent(task)}?account=${encodeURIComponent(account)}`
+      : `${base}/more/agent`;
+  }
   if (notification.type.startsWith("owner_question.")) {
     const account = params.account_id;
     const question = params.question_id;

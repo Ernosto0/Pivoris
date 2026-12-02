@@ -1255,4 +1255,5 @@ def test_closed_or_stale_owner_question_reports_state(
     assert proc_res.action == "owner_question_stale"
     last_text = mock_tg.calls[-1]["body"]["text"]
     assert "Bu soru artık yanıt beklememektedir" in last_text
-    assert "answered" in last_text
+    assert "Yanıtlandı" in last_text
+    assert "answered" not in last_text

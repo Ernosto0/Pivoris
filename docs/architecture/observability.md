@@ -156,6 +156,9 @@ The kinds exist from P5-04. The publish executor (P5-06) produces `content.publi
 
 | Type | Severity | Recipients | `dedup_key` | Producer |
 |---|---|---|---|---|
+| `owner_task.needs_input` | attention | requester with `commands.use` | `owner_task.needs_input:{task_id}:{answers_count}` | account-agent coordinator |
+| `owner_task.completed` | info | requester with `commands.use` | `owner_task.completed:{task_id}` | account-agent coordinator |
+| `owner_task.failed` | attention | requester with `commands.use` | `owner_task.failed:{task_id}` | account-agent coordinator |
 | `approval.requested` | attention | holders of the approval's required permission (authorization approvals only) | `approval:{approval_id}` | `approvals.service.request` |
 | `approval.expired` | info | the user who requested it | `approval-expired:{approval_id}` | `approvals.service.expire_one` |
 | `content.on_hold` | attention | `content.approve` + the item's author (see 4.3) | `content.on_hold:{content_id}:v{version}` | publish executor, content impact handler |
@@ -252,7 +255,7 @@ Computed from tables (no metrics backend):
 Session 09 adds `OWNER_QUESTION_CLOSED` (409) with Turkish/English next steps and private
 in-app notification types `owner_question.requested` (attention), `.expired` (info), and
 `.window_closed` (attention), routed to `owner_questions.answer` holders. Dedup keys bind
-type/question ID; notification params contain only question ID. No owner messenger is used.
+type/question ID. Notification params carry question and account IDs. The current owner-channel routing follows the [integration contract](integrations.md#53-telegram-phase-9--account-agent-pilot-readiness).
 Activity's `messages` group includes `owner_question.created`, `.proposed`, `.decided`, and
 `.expired`. These audit records contain only version/state metadata in the same transaction;
 private question/answer bodies remain in their domain tables, never jobs/events/logs.

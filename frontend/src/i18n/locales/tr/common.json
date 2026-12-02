@@ -868,6 +868,7 @@
     "preferencesTitle": "Bildirim kanalları",
     "preferencesDesc": "Onay ve uyarı bildirimlerini nereden almak istediğinizi seçin. Uygulama içi bildirimler her zaman etkindir.",
     "appOnly": "Yalnızca Uygulama",
+    "switchToAppOnly": "Yalnızca uygulamaya geç",
     "appOnlyActive": "Yalnızca uygulama içi bildirimler etkin",
     "appOnlyDesc": "Harici kanallar kapatılır; tüm bildirimler ve onaylar yalnızca web uygulamasından yönetilir.",
     "disabled": "Devre dışı",

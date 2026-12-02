@@ -396,7 +396,7 @@ def test_telegram_dispatcher_replies_in_turkish_unless_telegram_is_english(
         )
         text = mock_tg.calls[-1]["body"]["text"]
         assert "Pivoris'e hoş geldiniz" in text
-        assert "Ayarlar → Instagram bağlantısı" in text
+        assert "Çalışma alanı → Instagram bağlantısı" in text
         assert "/link KOD" in text
 
     process_update(
