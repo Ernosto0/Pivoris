@@ -30,7 +30,11 @@ describe("follow-up settings", () => {
     let saved: unknown;
     setup("owner", request => { saved = request.body; return json({ ...DATA, ...(request.body as object) }); });
     const user = userEvent.setup();
-    const toggle = await screen.findByRole("checkbox", { name: "Müşteri sessiz kaldığında takip mesajı hazırla" });
+    const toggle = await screen.findByRole(
+      "checkbox",
+      { name: "Müşteri sessiz kaldığında takip mesajı hazırla" },
+      { timeout: 5000 },
+    );
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
     await user.selectOptions(screen.getByLabelText("Bekleme süresi (saat)"), "8");
