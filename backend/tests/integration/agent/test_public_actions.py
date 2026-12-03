@@ -19,7 +19,7 @@ from app.operations.models import Operation
 from app.operations.public_comments import execute, reconcile
 from tests.integration.agent.test_comments import context, deliver
 from tests.integration.agent.test_coordinator import deps, result
-from tests.integration.agent.test_dm import setup
+from tests.integration.agent.test_dm import approve_agent_action, setup
 
 pytestmark = pytest.mark.commits
 
@@ -95,7 +95,9 @@ def test_public_reply_once_and_noop_completion(session_factory, clock):
 def test_moderation_and_timeout_after_success_reconciles_without_resend(session_factory, clock):
     world, ctx, target = ready(session_factory, clock, "hide")
     action = propose(session_factory, clock, ctx, target, "hide")
+    action_id = uuid.UUID(action["action_id"])
     with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.get(AgentAction, action_id))
         db.add(
             SimFailureRule(
                 workspace_id=world[0].workspace_id,
@@ -108,7 +110,6 @@ def test_moderation_and_timeout_after_success_reconciles_without_resend(session_
             )
         )
         db.commit()
-    action_id = uuid.UUID(action["action_id"])
     execute(session_factory, clock, world[3], world[0].workspace_id, action_id)
     with session_factory() as db:
         op = db.scalar(select(Operation))
@@ -127,11 +128,13 @@ def test_moderation_and_timeout_after_success_reconciles_without_resend(session_
 def test_changed_target_blocks_queued_effect(session_factory, clock):
     world, ctx, target = ready(session_factory, clock, "delete")
     action = propose(session_factory, clock, ctx, target, "delete")
+    action_id = uuid.UUID(action["action_id"])
     with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.get(AgentAction, action_id))
         comment = db.get(PublicComment, target[0])
         comment.version += 1
         db.commit()
-    execute(session_factory, clock, world[3], world[0].workspace_id, uuid.UUID(action["action_id"]))
+    execute(session_factory, clock, world[3], world[0].workspace_id, action_id)
     with session_factory() as db:
         assert db.scalar(select(AgentAction)).status == "cancelled"
         assert db.scalar(select(SimCommentEffect)) is None
@@ -159,7 +162,10 @@ def test_ask_requires_exact_human_approval(session_factory, clock):
 def test_unhide_after_verified_hide(session_factory, clock):
     world, ctx, target = ready(session_factory, clock, "hide")
     first = propose(session_factory, clock, ctx, target, "hide")
-    execute(session_factory, clock, world[3], world[0].workspace_id, uuid.UUID(first["action_id"]))
+    action_id = uuid.UUID(first["action_id"])
+    with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.get(AgentAction, action_id))
+    execute(session_factory, clock, world[3], world[0].workspace_id, action_id)
     with session_factory() as db:
         comment = db.get(PublicComment, target[0])
         assert comment.state == "hidden"
@@ -265,6 +271,8 @@ def test_two_workers_and_revoked_grant(session_factory, clock):
     world, ctx, target = ready(session_factory, clock, "hide")
     action = propose(session_factory, clock, ctx, target, "hide")
     action_id = uuid.UUID(action["action_id"])
+    with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.get(AgentAction, action_id))
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(
             pool.map(
@@ -305,9 +313,11 @@ def test_two_workers_and_revoked_grant(session_factory, clock):
 def test_remote_target_missing_is_failure_not_verified_delete(session_factory, clock):
     world, ctx, target = ready(session_factory, clock, "delete")
     action = propose(session_factory, clock, ctx, target, "delete")
+    action_id = uuid.UUID(action["action_id"])
     from app.comments.models import SimPublicComment
 
     with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.get(AgentAction, action_id))
         remote = db.scalar(
             select(SimPublicComment).where(
                 SimPublicComment.social_account_id == world[1],
@@ -316,7 +326,7 @@ def test_remote_target_missing_is_failure_not_verified_delete(session_factory, c
         )
         remote.value = {**remote.value, "state": "deleted"}
         db.commit()
-    execute(session_factory, clock, world[3], world[0].workspace_id, uuid.UUID(action["action_id"]))
+    execute(session_factory, clock, world[3], world[0].workspace_id, action_id)
     with session_factory() as db:
         op = db.scalar(select(Operation))
         assert (op.status, op.last_error_code) == ("failed", "COMMENT_NOT_FOUND")

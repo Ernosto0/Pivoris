@@ -48,6 +48,7 @@ def test_export_openapi_to_a_file_is_utf8_lf_and_deterministic(tmp_path: Path) -
     assert {"/api/v1/auth/login", "/api/v1/meta", "/api/v1/workspaces/{workspace_id}"} <= set(
         spec["paths"]
     )
+    assert {"/webhooks/instagram", "/webhooks/instagram/mock"} <= set(spec["paths"])
 
 
 def test_export_openapi_to_stdout_is_pure_json(capfdbinary: pytest.CaptureFixture[bytes]) -> None:

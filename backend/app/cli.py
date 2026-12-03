@@ -150,13 +150,14 @@ def cmd_generate_vapid_keys(args: argparse.Namespace) -> int:
 
 
 def cmd_export_openapi(args: argparse.Namespace) -> int:
-    # Quiet app startup: logs are not wanted in a generated artefact.
+    # Export both webhook variants regardless of which providers run locally.
     settings = get_settings().model_copy(
         update={
             "log_level": "ERROR",
             "demo_tools_enabled": True,
             "app_env": "development",
             "billing_provider": "fake",
+            "instagram_enabled_providers": "mock,meta",
         }
     )
     spec = create_app(settings).openapi()

@@ -12,6 +12,7 @@ import {
   signInToWorkspace,
   simulateMessage,
   type ReportMetric,
+  useLegacyReplyWorkflow,
 } from "./helpers";
 
 // Scenario E: review the day (docs/product/acceptance-criteria.md AC-E3, AC-E4, AC-E5, AC-X2).
@@ -84,6 +85,7 @@ test("E: the command answer equals the report; every number opens a list of that
   request,
 }, testInfo) => {
   const { csrf, workspaceId } = await ownerSetup(request);
+  await useLegacyReplyWorkflow(request, csrf, workspaceId);
   const pendingBefore = metricValue(await dailyReport(request, workspaceId), "pending_approvals_now");
   await simulateMessage(request, csrf, workspaceId, "price");
   await simulateMessage(request, csrf, workspaceId, "hours");

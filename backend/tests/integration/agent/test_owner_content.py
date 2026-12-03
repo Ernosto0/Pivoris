@@ -185,24 +185,16 @@ def test_schedule_requires_independent_publication_delegation(setup, mode):
         local_time="19:00",
     )
     assert response.ok, response
-    assert (
-        response.data["status"]
-        == {"automatic": "queued", "ask": "waiting_approval", "off": "cancelled"}[mode]
-    )
-    if mode == "automatic":
-        assert item.status == "scheduled" and item.scheduled_at.hour == 16
-        assert response.data["content_status"] == "scheduled"
-        assert item.origin == "agent"
-        action = env.session.get(AgentAction, item.agent_action_id)
-        assert (
-            action.policy_grant
-            and env.session.get(Approval, item.approval_id).decision_channel == "policy"
-        )
-    elif mode == "ask":
+    if mode in {"automatic", "ask"}:
+        assert response.data["status"] == "waiting_approval"
         assert item.status == "draft"
+        action = env.session.get(AgentAction, uuid.UUID(response.data["action_id"]))
+        assert action.policy_grant is None
         decide(setup, response.data["action_id"])
-        assert item.status == "scheduled"
+        assert item.status == "scheduled" and item.scheduled_at.hour == 16
+        assert item.origin == "agent"
     else:
+        assert response.data["status"] == "cancelled"
         assert item.status == "draft" and item.approval_id is None
 
 

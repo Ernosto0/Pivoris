@@ -4,8 +4,10 @@ import {
   goToMore,
   hasHorizontalScroll,
   navLink,
+  ownerSetup,
   reseedDemo,
   signInToWorkspace,
+  useLegacyReplyWorkflow,
 } from "./helpers";
 
 // Scenario B: a simulated customer writes, the assistant drafts a grounded reply, the owner
@@ -16,8 +18,10 @@ import {
 const OWNER = "owner@demo.local";
 const GYM = /Gölkent Fitness & Pilates/;
 
-test.beforeEach(() => {
+test.beforeEach(async ({ request }) => {
   reseedDemo(); // the scenarios change conversations; every test starts from the same data
+  const { csrf, workspaceId } = await ownerSetup(request);
+  await useLegacyReplyWorkflow(request, csrf, workspaceId);
 });
 
 test.afterEach(async ({ page }) => {
@@ -97,7 +101,7 @@ test("a reply sent through a timeout is checked, then confirmed by the echo", as
   await goToMore(page);
   await page.getByRole("link", { name: "Geliştirici araçları" }).click();
   await page.getByLabel("İşlem").selectOption("send");
-  await page.getByLabel("Hata").selectOption("timeout_after_success");
+  await page.getByLabel("Hata", { exact: true }).selectOption("timeout_after_success");
   await page.getByRole("button", { name: "Sonraki çağrı için ekle" }).click();
   await page.locator('button[data-script="price"]').click();
 

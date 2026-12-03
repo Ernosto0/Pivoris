@@ -324,6 +324,38 @@ export async function ownerSetup(
   return { csrf, workspaceId: workspace!.workspace_id };
 }
 
+/** Select the legacy reply workflow for tests that expect a reply.send approval. */
+export async function useLegacyReplyWorkflow(
+  request: APIRequestContext,
+  csrf: string,
+  workspaceId: string,
+) {
+  const prefix = `${API}/api/v1/workspaces/${workspaceId}`;
+  const accounts = await request.get(`${prefix}/social-accounts`);
+  expect(accounts.ok()).toBe(true);
+  const account = (await accounts.json()).items.find(
+    (item: { provider_kind: string; status: string }) =>
+      item.provider_kind === "mock" && item.status === "connected",
+  );
+  expect(account).toBeDefined();
+
+  const path = `${prefix}/accounts/${account.id}/agent`;
+  const agent = await request.get(path);
+  expect(agent.ok()).toBe(true);
+  const { controller_mode, config_version } = await agent.json();
+  if (controller_mode === "legacy") return;
+
+  const activated = await request.post(`${path}/activate`, {
+    headers: { "X-CSRF-Token": csrf },
+    data: {
+      mode: "legacy",
+      expected_config_version: config_version,
+      client_request_id: crypto.randomUUID(),
+    },
+  });
+  expect(activated.ok()).toBe(true);
+}
+
 /** Open an entry of the More menu by its (Turkish) name. */
 export async function openMore(page: Page, linkName: string | RegExp) {
   await goToMore(page);

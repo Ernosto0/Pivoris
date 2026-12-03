@@ -33,8 +33,8 @@ from app.operations.send import execute_send_reply
 from tests.integration.agent.test_comments import context, deliver
 from tests.integration.agent.test_comments import process as process_events
 from tests.integration.agent.test_coordinator import deps
+from tests.integration.agent.test_dm import approve_agent_action, setup
 from tests.integration.agent.test_dm import deliver as deliver_dm
-from tests.integration.agent.test_dm import setup
 
 pytestmark = pytest.mark.commits
 
@@ -298,11 +298,11 @@ def test_signed_customer_response_links_private_origin_only(session_factory, clo
             ReplyValidationArgs(template="Tell me what you need help with.", language="en"),
         )
         db.commit()
-    assert proposed["status"] == "queued"
+    assert proposed["status"] == "waiting_approval"
     with session_factory() as db:
-        draft = db.get(
-            ReplyDraft, db.get(AgentAction, uuid.UUID(proposed["action_id"])).payload_ref
-        )
+        action = db.get(AgentAction, uuid.UUID(proposed["action_id"]))
+        approve_agent_action(db, clock, world[0], action)
+        draft = db.get(ReplyDraft, action.payload_ref)
         draft_id = draft.id
     sent = execute_send_reply(session_factory, clock, world[3], world[0].workspace_id, draft_id)
     assert sent.kind == "sent"

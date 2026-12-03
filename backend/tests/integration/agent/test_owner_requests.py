@@ -30,7 +30,13 @@ from app.notifications.models import Notification
 from app.owner_requests import service
 from app.owner_requests.models import OwnerAnswer, OwnerQuestion
 from tests.integration.agent.test_coordinator import deps, result
-from tests.integration.agent.test_dm import deliver, drain, process_inbound, setup
+from tests.integration.agent.test_dm import (
+    approve_agent_action,
+    deliver,
+    drain,
+    process_inbound,
+    setup,
+)
 
 pytestmark = pytest.mark.commits
 
@@ -121,6 +127,10 @@ def test_missing_information_answer_runs_real_jobs_and_mock_ledger(
     proposal = queue_answer(fake, aid, version)
     drain(session_factory, clock)
     with session_factory() as db:
+        assert not db.scalars(select(SimSentMessage)).all()
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
+    drain(session_factory, clock)
+    with session_factory() as db:
         sent = db.scalars(select(SimSentMessage)).all()
         assert len(sent) == 1 and "350 TL" in sent[0].text
         assert db.scalar(select(AgentSession)).model_steps == before + 2
@@ -169,6 +179,10 @@ def test_concurrent_answer_replay_conflict_and_atomic_wake(session_factory, cloc
         db.commit()
     queue_answer(fake, results[0], 2)
     agent_recover(recovery(session_factory, clock))
+    drain(session_factory, clock)
+    with session_factory() as db:
+        assert not db.scalars(select(SimSentMessage)).all()
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
     drain(session_factory, clock)
     with session_factory() as db:
         assert len(db.scalars(select(SimSentMessage)).all()) == 1
@@ -270,7 +284,7 @@ def test_dedup_wording_and_holding_send_once(session_factory, clock, monkeypatch
         )
         assert replay["question_id"] == str(qid)
         assert q.holding_action_id
-        assert len(db.scalars(select(SimSentMessage)).all()) == 1
+        assert not db.scalars(select(SimSentMessage)).all()
         assert (
             len(
                 db.scalars(
@@ -280,6 +294,10 @@ def test_dedup_wording_and_holding_send_once(session_factory, clock, monkeypatch
             == 1
         )
         assert len(db.scalars(select(OwnerQuestion)).all()) == 1
+        approve_agent_action(db, clock, world[0], db.get(AgentAction, q.holding_action_id))
+    drain(session_factory, clock)
+    with session_factory() as db:
+        assert len(db.scalars(select(SimSentMessage)).all()) == 1
 
 
 @pytest.mark.parametrize("late_media_event", [False, True])

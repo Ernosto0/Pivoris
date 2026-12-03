@@ -17,6 +17,7 @@ import {
   simulateMessage,
   statusBadge,
   submitFeedPost,
+  useLegacyReplyWorkflow,
 } from "./helpers";
 
 // Scenario G: the Instagram connection fails (docs/product/acceptance-criteria.md AC-G1, AC-G3;
@@ -36,6 +37,7 @@ test("G1: a revoked token turns Home red and the post waits; reconnecting sends 
 }) => {
   test.setTimeout(120_000);
   const env = await ownerSetup(request);
+  await useLegacyReplyWorkflow(request, env.csrf, env.workspaceId);
   await addFailureRule(request, env.csrf, env.workspaceId, "send", "auth_revoked", null);
   // A post that falls due one to two minutes from now: by then the account will need the owner
   // (a post cannot be scheduled once it does, so it has to exist before).
@@ -148,6 +150,7 @@ test("G3: five failed sends make the account unstable (amber banner); a health c
 }) => {
   test.setTimeout(150_000);
   const env = await ownerSetup(request);
+  await useLegacyReplyWorkflow(request, env.csrf, env.workspaceId);
   const already = new Set((await pendingReplyApprovals(request, env.workspaceId)).map((a) => a.id));
   await addFailureRule(request, env.csrf, env.workspaceId, "send", "transient", 5);
   // The worker probes every degraded account on its own (a minute-by-minute scheduler tick, the

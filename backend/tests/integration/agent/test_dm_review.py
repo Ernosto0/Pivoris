@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.agent.delegation import apply
 from app.agent.grounding import CustomerClarification, ReplyValidationArgs
-from app.agent.models import AccountAgent, AgentThread
+from app.agent.models import AccountAgent, AgentAction, AgentThread
 from app.inbox.models import Message, ReplyDraft
 from app.integrations.instagram.models import SimSentMessage
 from app.integrations.llm.fake import FakeLLMProvider
@@ -13,7 +13,7 @@ from app.jobs.queue import claim_one
 from app.jobs.worker import execute_job
 from tests.integration.agent.test_coordinator import deps, result
 from tests.integration.agent.test_delegation import _change, _policy
-from tests.integration.agent.test_dm import deliver, drain, reply, setup
+from tests.integration.agent.test_dm import approve_agent_action, deliver, drain, reply, setup
 
 pytestmark = pytest.mark.commits
 
@@ -55,8 +55,11 @@ def test_customer_date_send_revalidates_domain_source(
         with session_factory() as db:
             draft = db.scalar(select(ReplyDraft))
             if draft is not None:
-                assert draft.status == "queued"
+                assert draft.status == "pending_approval"
                 assert draft.text.startswith("You mentioned") and "2026-11-03" in draft.text
+                approve_agent_action(
+                    db, clock, world[0], db.get(AgentAction, draft.agent_action_id)
+                )
                 if delete_before_dispatch:
                     source = db.scalar(select(Message).where(Message.direction == "inbound"))
                     source.is_deleted = True

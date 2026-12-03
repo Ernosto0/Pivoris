@@ -3383,6 +3383,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/instagram/mock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive */
+        post: operations["receive_webhooks_instagram_mock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/meta/data-deletion": {
         parameters: {
             query?: never;
@@ -15140,6 +15157,26 @@ export interface operations {
         };
     };
     receive_webhooks_instagram_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    receive_webhooks_instagram_mock_post: {
         parameters: {
             query?: never;
             header?: never;

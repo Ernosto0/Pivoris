@@ -7,7 +7,9 @@ import {
   ownerSetup,
   pendingReplyApprovals,
   reseedDemo,
+  runDueJobs,
   simulateMessage,
+  useLegacyReplyWorkflow,
 } from "./helpers";
 
 // Accessibility (testing-strategy.md): axe on the main screens, no serious or critical
@@ -114,10 +116,12 @@ test.describe("signed in as the owner of the gym", () => {
   test("an approval sheet", async ({ page, request }) => {
     // The seeded waiting reply is from yesterday and may have expired: ask a fresh question.
     const { csrf, workspaceId } = await ownerSetup(request);
+    await useLegacyReplyWorkflow(request, csrf, workspaceId);
     await simulateMessage(request, csrf, workspaceId, "price");
-    await expect.poll(async () => (await pendingReplyApprovals(request, workspaceId)).length, {
-      timeout: 30_000,
-    }).toBeGreaterThan(0);
+    await expect.poll(async () => {
+      await runDueJobs(request, csrf);
+      return (await pendingReplyApprovals(request, workspaceId)).length;
+    }, { timeout: 30_000 }).toBeGreaterThan(0);
     await page.goto(`${base}/approvals`);
     await page.locator("[data-approval-id]").first().click();
     await expect(page.getByRole("dialog")).toBeVisible();

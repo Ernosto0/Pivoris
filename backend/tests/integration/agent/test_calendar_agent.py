@@ -28,7 +28,7 @@ from app.operations.models import Operation
 from tests.factories import create_fact, knowledge_ctx, workspace_with_members
 from tests.helpers.gym import HOURS, WEEK
 from tests.integration.agent.test_coordinator import deps, result
-from tests.integration.agent.test_dm import deliver, drain, process_inbound
+from tests.integration.agent.test_dm import approve_agent_action, deliver, drain, process_inbound
 
 pytestmark = pytest.mark.commits
 
@@ -136,10 +136,10 @@ def _setup_calendar_world(
         return ctx, social.id, social.external_account_id, settings, conn.id
 
 
-def test_dm_customer_checks_availability_and_books_appointment_automatically(
+def test_dm_customer_checks_availability_and_books_after_pilot_approval(
     session_factory, clock, monkeypatch
 ):
-    """Customer asks 'Is tomorrow 12:00 available?'; Agent checks availability and books."""
+    """An automatic calendar delegation still requires pilot approval to book."""
     ctx, account_id, external_id, settings, conn_id = _setup_calendar_world(
         session_factory, clock, book_mode="automatic"
     )
@@ -188,7 +188,14 @@ def test_dm_customer_checks_availability_and_books_appointment_automatically(
         customer="customer-ada",
     )
 
-    # Run jobs until calendar.book effect executes and wakes the agent.
+    drain(session_factory, clock)
+    with session_factory() as db:
+        assert db.scalar(select(CalendarAppointment)) is None
+        action = db.scalar(select(AgentAction).where(AgentAction.action_type == "calendar.book"))
+        approve_agent_action(db, clock, ctx, action)
+
+    # Queue the reply once the booking operation has committed, before its wake runs.
+    reply_queued = False
     for _ in range(15):
         from app.jobs.queue import claim_one
         from app.jobs.worker import execute_job
@@ -196,7 +203,7 @@ def test_dm_customer_checks_availability_and_books_appointment_automatically(
         job = claim_one(session_factory, clock, f"w-{uuid.uuid4().hex}", 120)
         if job is None:
             break
-        if job.job_type == "agent_wake" and len(fake.step_calls) >= 2:
+        if job.job_type == "agent_wake" and not reply_queued:
             with session_factory() as db:
                 appt = db.scalar(select(CalendarAppointment))
                 assert appt is not None and appt.status == "scheduled"
@@ -217,8 +224,14 @@ def test_dm_customer_checks_availability_and_books_appointment_automatically(
                     )
                 )
                 fake.queue_step(result())
+                reply_queued = True
         assert execute_job(session_factory, clock, job, lease_seconds=120) == "succeeded"
 
+    drain(session_factory, clock)
+    with session_factory() as db:
+        assert not db.scalars(select(SimSentMessage)).all()
+        action = db.scalar(select(AgentAction).where(AgentAction.action_type == "dm.send"))
+        approve_agent_action(db, clock, ctx, action)
     drain(session_factory, clock)
 
     with session_factory() as db:
@@ -408,6 +421,9 @@ def test_cross_customer_isolation_on_list_and_modify_appointments(session_factor
         )
         assert book_res.ok, book_res
         db.commit()
+        approve_agent_action(
+            db, clock, ctx, db.get(AgentAction, uuid.UUID(book_res.data["action_id"]))
+        )
 
     drain(session_factory, clock)
 
@@ -467,6 +483,9 @@ def test_cross_customer_isolation_on_list_and_modify_appointments(session_factor
         )
         assert mod_a.ok and mod_a.data.get("ok") is True
         db.commit()
+        approve_agent_action(
+            db, clock, ctx, db.get(AgentAction, uuid.UUID(mod_a.data["action_id"]))
+        )
 
     drain(session_factory, clock)
 
@@ -493,6 +512,9 @@ def test_cross_customer_isolation_on_list_and_modify_appointments(session_factor
         )
         assert cancel_a.ok and cancel_a.data.get("ok") is True
         db.commit()
+        approve_agent_action(
+            db, clock, ctx, db.get(AgentAction, uuid.UUID(cancel_a.data["action_id"]))
+        )
 
     drain(session_factory, clock)
 
@@ -540,6 +562,7 @@ def test_reconcile_calendar_operation_recovers_outcome_unknown(session_factory, 
         )
         assert res.ok
         db.commit()
+        approve_agent_action(db, clock, ctx, db.get(AgentAction, uuid.UUID(res.data["action_id"])))
 
     # Let the operation execute first, then simulate crash before tx2 (outcome_unknown)
     drain(session_factory, clock)

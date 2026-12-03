@@ -142,6 +142,16 @@ def process_inbound(factory, clock):
     pytest.fail("inbound job missing")
 
 
+def approve_agent_action(db, clock, ctx, action):
+    assert action is not None and action.status == "waiting_approval"
+    approval = db.get(Approval, action.approval_id)
+    assert approval is not None and approval.status == "pending"
+    approvals.decide(
+        db, clock, ctx, approval.id, decision="approve", payload_hash=approval.payload_hash
+    )
+    db.commit()
+
+
 def reply(fake, template="Hello! How can I help?", **kw):
     args = ReplyValidationArgs(template=template, language="en", **kw)
     fake.queue_step(
@@ -155,19 +165,25 @@ def test_signed_multi_turn_agent_sends_and_observes_verified_ledger(
     world = setup(session_factory, clock)
     fake = FakeLLMProvider()
     monkeypatch.setattr("app.agent.jobs.deps_for", lambda _: deps(session_factory, clock, fake))
-    for question, answer in [
-        ("Hello, what do you offer?", "Hello! What would you like help with?"),
-        ("I need a recommendation, can you help?", "What are your preferences?"),
+    for question, answer, needs_approval in [
+        ("Hello, what do you offer?", "Hello! What would you like help with?", False),
+        ("I need a recommendation, can you help?", "What are your preferences?", True),
         (
             "I prefer something simple, what do you suggest?",
             "We can discuss a simple option together.",
+            True,
         ),
-        ("Thanks, can we continue?", "Yes! What else would you like to discuss?"),
+        ("Thanks, can we continue?", "Yes! What else would you like to discuss?", True),
     ]:
         deliver(session_factory, clock, world, question)
         reply(fake, answer)
         fake.queue_step(result())
         drain(session_factory, clock)
+        if needs_approval:
+            with session_factory() as db:
+                pending = select(AgentAction).where(AgentAction.status == "waiting_approval")
+                approve_agent_action(db, clock, world[0], db.scalar(pending))
+            drain(session_factory, clock)
         assert fake.step_calls[-1].observations[0].result["status"] == "succeeded"
         clock.advance(timedelta(seconds=2))
     with session_factory() as db:
@@ -604,6 +620,9 @@ def test_release_routes_latest_customer_message_accumulated_during_human_control
     fake.queue_step(result())
     drain(session_factory, clock)
     with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
+    drain(session_factory, clock)
+    with session_factory() as db:
         assert db.scalar(select(AgentThread)).event_cursor == 2
         assert len(db.scalars(select(SimSentMessage)).all()) == 1
         newest = db.scalars(
@@ -667,6 +686,9 @@ def test_same_timestamp_burst_uses_cursor_source_not_uuid_order(
     fake.queue_step(result())
     drain(session_factory, clock)
     with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
+    drain(session_factory, clock)
+    with session_factory() as db:
         assert len(db.scalars(select(SimSentMessage)).all()) == 1
         assert db.scalar(select(ReplyDraft)).covers_through_message_id == uuid.UUID(
             "00000000-0000-4000-8000-000000000001"
@@ -698,6 +720,9 @@ def test_release_resumes_new_human_inbound_after_native_answer_with_equal_timest
         release(db, clock, world[0], conversation_id)
     reply(fake, "Hello! What is your other question?")
     fake.queue_step(result())
+    drain(session_factory, clock)
+    with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
     drain(session_factory, clock)
     with session_factory() as db:
         assert len(db.scalars(select(SimSentMessage)).all()) == 1

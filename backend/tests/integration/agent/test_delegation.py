@@ -220,9 +220,9 @@ def test_automatic_action_has_policy_evidence_and_revocation_fences_projection(e
             claims_valid=True,
             quota_available=True,
         ).kind
-        == "automatic"
+        == "ask"
     )
-    assert deletion.policy_grant is not None and deletion.approval_id is None
+    assert deletion.policy_grant is None and deletion.approval_id is not None
     with pytest.raises(AppError, match="APPROVAL_STALE"):
         record_effect_grant(
             env.session,

@@ -92,6 +92,7 @@ uv run pytest -m commits -k jobs           # queue/concurrency/restart tests (re
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy app evals
+uv run mypy --platform linux app          # match CI's platform checks from Windows
 uv run lint-imports
 uv run python -m evals run --all --provider fake --strict   # Phase 3+: CI runs this; exit 1 on any failure
 uv run python -m evals run --all --provider openai --max-cost-usd 2   # by hand, with OPENAI_API_KEY; reports go to backend/evals/reports/
@@ -109,7 +110,7 @@ npm run e2e                                # Playwright, 3 projects (see below)
 
 ### Regenerating the API client
 
-The OpenAPI document and the generated TypeScript types are committed; CI fails if they drift. After changing any endpoint or response model:
+The OpenAPI document and the generated TypeScript types are committed; CI fails if they drift. The export includes both Meta and simulated Instagram webhook routes regardless of the local provider configuration. After changing any endpoint or response model:
 
 ```powershell
 cd backend
