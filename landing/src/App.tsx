@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { PRODUCT_NAME } from './brand'
 import { Brand } from './BrandIdentity'
-import { ChaosToCalm } from './ChaosToCalm'
 import { copy, type Copy, type Lang, type PostStatus } from './copy'
 import { PACKAGE_PRICE, appLink } from './config'
 import { DominoSandbox } from './DominoSandbox'
@@ -18,9 +17,7 @@ import { Reveal, ScrollProgress } from './ScrollReveal'
 import {
   ArrowUpIcon,
   Badge,
-  BookIcon,
   CalendarIcon,
-  ChartIcon,
   ChatIcon,
   CheckIcon,
   ClockIcon,
@@ -28,7 +25,6 @@ import {
   ExampleLabel,
   HandIcon,
   KeyIcon,
-  LayersIcon,
   ListIcon,
   MoonIcon,
   PauseIcon,
@@ -39,7 +35,6 @@ import {
   SmartphoneIcon,
   SunIcon,
   TagIcon,
-  TrashIcon,
   UsersIcon,
   buttonLarge,
   buttonPrimary,
@@ -242,10 +237,6 @@ export function App() {
             </Reveal>
 
             <Reveal>
-              <ChaosToCalm lang={lang} />
-            </Reveal>
-
-            <Reveal>
               <DominoSandbox
                 lang={lang}
                 scenario={scenario}
@@ -297,9 +288,9 @@ export function App() {
               <CapabilitiesSection lang={lang} />
             </Reveal>
 
-            <HowItWorks t={t} lang={lang} scenario={demoScenario('clinic')} />
+            <KnowledgeSection t={t} lang={lang} scenario={demoScenario('clinic')} />
 
-            <ContentAndReport t={t} />
+            <ContentSection t={t} />
 
             <Reveal>
               <MissedRevenueCalculator lang={lang} scenario={demoScenario('cafe')} />
@@ -602,23 +593,23 @@ function BusinessSwitcher({
 function Promises({ t }: { t: Copy }) {
   const icons = [<ClockIcon key="t" />, <ChatIcon key="s" />, <CalendarIcon key="c" />]
   return (
-    <section aria-label={t.promises.map((p) => p.title).join(' ')} className="relative">
+    <section aria-label={t.promises.map((p) => p.title).join(' ')} className="relative pb-12 md:pb-16">
       <div className={container}>
         <ul className="grid overflow-hidden rounded-frame border border-border bg-surface shadow-frame md:grid-cols-3">
           {t.promises.map((promise, i) => (
             <li
               key={promise.title}
-              className="flex gap-4 border-border p-6 transition-colors hover:bg-surface-subtle/40 not-last:border-b md:not-last:border-r md:not-last:border-b-0 lg:p-7"
+              className="flex gap-4 border-border p-5 transition-colors hover:bg-surface-subtle/40 not-last:border-b md:not-last:border-r md:not-last:border-b-0 lg:p-6"
             >
               <span
                 aria-hidden
-                className="grid size-11 shrink-0 place-items-center rounded-panel bg-assistant text-xl text-action"
+                className="grid size-10 shrink-0 place-items-center rounded-panel bg-assistant text-lg text-action"
               >
                 {icons[i]}
               </span>
               <div>
-                <h2 className="font-heading text-lg font-semibold">{promise.title}</h2>
-                <p className="mt-1 text-base leading-relaxed text-secondary">{promise.body}</p>
+                <h2 className="font-heading text-base font-semibold lg:text-lg">{promise.title}</h2>
+                <p className="mt-1 text-sm leading-relaxed text-secondary">{promise.body}</p>
               </div>
             </li>
           ))}
@@ -643,50 +634,22 @@ function Section({
 }) {
   const bg = tone === 'surface' ? 'border-y border-border bg-surface' : ''
   return (
-    <section id={id} className={`py-20 md:py-28 ${bg} ${className}`}>
+    <section id={id} className={`py-14 md:py-20 ${bg} ${className}`}>
       <div className={container}>{children}</div>
     </section>
   )
 }
 
-function HowItWorks({ t, lang, scenario }: { t: Copy; lang: Lang; scenario: BusinessScenario }) {
-  const icons = [<BookIcon key="b" />, <ChatIcon key="c" />, <CheckIcon key="k" />, <ChartIcon key="r" />]
+function KnowledgeSection({ t, lang, scenario }: { t: Copy; lang: Lang; scenario: BusinessScenario }) {
   return (
-    <Section id="nasil" tone="surface">
-      <Reveal>
-        <SectionHeader eyebrow={t.how.eyebrow} title={t.how.title} body={t.how.body} />
-
-        <ol className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {t.how.steps.map((step, i) => (
-            <li
-              key={step.title}
-              className="card-lift relative rounded-frame border border-border bg-canvas p-5"
-            >
-              <div className="flex items-center justify-between">
-                <span
-                  aria-hidden
-                  className="grid size-10 place-items-center rounded-panel bg-band text-lg text-band-accent"
-                >
-                  {icons[i]}
-                </span>
-                <span className="font-heading text-xs font-semibold text-secondary tabular-nums">0{i + 1}</span>
-              </div>
-              <h3 className="mt-5 font-heading text-lg leading-snug font-semibold">{step.title}</h3>
-              <p className="mt-2 text-base leading-relaxed text-secondary">{step.body}</p>
-            </li>
-          ))}
-        </ol>
-      </Reveal>
-
-      <Reveal className="mt-20 grid gap-8 md:mt-24">
+    <Section id="nasil">
+      <Reveal className="grid gap-8">
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end lg:gap-16">
           <div>
             <Eyebrow>{t.knowledge.eyebrow}</Eyebrow>
-            <h3 className="mt-3 font-heading text-[clamp(1.5rem,1.2rem+1.2vw,2.125rem)] leading-tight font-semibold">
-              {t.knowledge.title}
-            </h3>
+            <h2 className="type-title mt-3">{t.knowledge.title}</h2>
           </div>
-          <p className="text-[1.0625rem] leading-relaxed text-secondary">{t.knowledge.body}</p>
+          <p className="text-base leading-relaxed text-secondary sm:text-lg">{t.knowledge.body}</p>
         </div>
         <KnowledgePreview t={t.knowledge} lang={lang} example={t.demo.example} scenario={scenario} />
       </Reveal>
@@ -701,23 +664,25 @@ function OwnerSection({ t, lang }: { t: Copy['owner']; lang: Lang }) {
   return (
     <Section id="yonetim">
       <Reveal>
-        <SectionHeader eyebrow={t.eyebrow} title={t.title} body={t.body} />
-        <div role="group" aria-label={t.title} className="mt-8 mb-10 flex flex-wrap gap-2">
-          {t.channels.map((item, i) => (
-            <button
-              key={item.title}
-              type="button"
-              aria-pressed={channel === i}
-              onClick={() => setChannel(i)}
-              className="flex min-h-12 items-center gap-2 rounded-control border border-border bg-surface px-5 text-base font-medium text-secondary transition-colors hover:border-control aria-pressed:border-action aria-pressed:bg-action aria-pressed:text-on-action"
-            >
-              {channelIcons[i]}
-              {item.title}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <SectionHeader eyebrow={t.eyebrow} title={t.title} body={t.body} />
+          <div role="group" aria-label={t.title} className="flex flex-wrap gap-2">
+            {t.channels.map((item, i) => (
+              <button
+                key={item.title}
+                type="button"
+                aria-pressed={channel === i}
+                onClick={() => setChannel(i)}
+                className="flex min-h-10 items-center gap-2 rounded-control border border-border bg-surface px-4 text-sm font-medium text-secondary transition-colors hover:border-control aria-pressed:border-action aria-pressed:bg-action aria-pressed:text-on-action"
+              >
+                {channelIcons[i]}
+                {item.title}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:gap-20">
-          <div className="order-last lg:sticky lg:top-20 lg:order-first lg:self-start">
+        <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)] lg:items-start lg:gap-16">
+          <div className="order-last lg:order-first">
             {channel === 0 ? (
               <OwnerChat t={t} lang={lang} selected={selected === null ? null : t.commands[selected]} />
             ) : (
@@ -725,25 +690,25 @@ function OwnerSection({ t, lang }: { t: Copy['owner']; lang: Lang }) {
             )}
           </div>
           <div className="min-w-0">
-            <div className="rounded-frame border border-border bg-assistant p-6">
-              <h3 className="font-heading text-2xl font-semibold">{t.channels[channel].title}</h3>
-              <p className="mt-3 text-lg leading-relaxed text-secondary">{t.channels[channel].body}</p>
+            <div className="rounded-frame border border-border bg-assistant p-5">
+              <h3 className="font-heading text-xl font-semibold">{t.channels[channel].title}</h3>
+              <p className="mt-2 text-base leading-relaxed text-secondary">{t.channels[channel].body}</p>
             </div>
 
             {channel === 0 && (
-              <div className="mt-8">
+              <div className="mt-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <h3 className="font-heading text-lg font-semibold">{t.commandsTitle}</h3>
-                  <p className="text-sm text-secondary">{t.commandsHint}</p>
+                  <h3 className="font-heading text-base font-semibold">{t.commandsTitle}</h3>
+                  <p className="text-xs text-secondary">{t.commandsHint}</p>
                 </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                   {t.commands.map((command, idx) => (
                     <button
                       key={command.ask}
                       type="button"
                       aria-pressed={selected === idx}
                       onClick={() => setSelected(selected === idx ? null : idx)}
-                      className="group flex min-h-13 items-center gap-3 rounded-panel border border-border bg-surface px-4 py-3 text-left text-base transition-colors hover:border-control aria-pressed:border-action aria-pressed:bg-assistant"
+                      className="group flex min-h-12 items-center gap-3 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-left text-sm transition-colors hover:border-control aria-pressed:border-action aria-pressed:bg-assistant"
                     >
                       <span
                         aria-hidden
@@ -757,11 +722,6 @@ function OwnerSection({ t, lang }: { t: Copy['owner']; lang: Lang }) {
                 </div>
               </div>
             )}
-
-            <p className="mt-8 flex gap-3 rounded-panel border border-border bg-surface p-4 text-sm leading-relaxed text-secondary">
-              <ShieldCheckIcon aria-hidden className="mt-0.5 shrink-0 text-lg text-action" />
-              {t.note}
-            </p>
           </div>
         </div>
       </Reveal>
@@ -776,108 +736,62 @@ const postTone: Record<PostStatus, { tone: Tone; icon: ReactNode }> = {
   pending: { tone: 'attention', icon: <ClockIcon /> },
 }
 
-function ContentAndReport({ t }: { t: Copy }) {
+function ContentSection({ t }: { t: Copy }) {
   return (
-    <Section id="paylasim">
+    <Section id="paylasim" tone="surface">
       <Reveal>
-        <div className="grid gap-16 lg:grid-cols-2 lg:gap-16">
+        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)] lg:gap-16">
           <div className="min-w-0">
             <SectionHeader eyebrow={t.content.eyebrow} title={t.content.title} body={t.content.body} />
-            <figure className="mt-10">
-              <div className="overflow-hidden rounded-frame border border-border bg-surface shadow-frame">
-                <figcaption className="flex items-center justify-between gap-2 border-b border-border bg-canvas px-5 py-3">
-                  <span className="font-heading text-sm font-semibold">{t.content.heading}</span>
-                  <ExampleLabel>{t.content.example}</ExampleLabel>
-                </figcaption>
-                <ul className="divide-y divide-border">
-                  {t.content.posts.map((post, idx) => (
-                    <li key={`${post.day}-${post.time}`} className="flex flex-col gap-3 px-5 py-4">
-                      <div className="flex items-center gap-4">
-                        <div className="flex w-10 shrink-0 flex-col text-xs tabular-nums">
-                          <span className="font-semibold">{post.day}</span>
-                          <span className="text-secondary">{post.time}</span>
-                        </div>
-                        <PostThumb index={idx} />
-                        <div className="flex min-w-0 flex-1 flex-col">
-                          <span className="text-xs text-secondary">{post.kind}</span>
-                          <span className="truncate text-sm font-semibold">{post.title}</span>
-                        </div>
-                        <Badge
-                          tone={postTone[post.state].tone}
-                          size="sm"
-                          icon={postTone[post.state].icon}
-                          className="hidden sm:inline-flex"
-                        >
-                          {post.status}
-                        </Badge>
+            <p className="mt-5 text-sm leading-relaxed text-secondary">{t.content.note}</p>
+          </div>
+          <figure className="min-w-0">
+            <div className="overflow-hidden rounded-frame border border-border bg-canvas shadow-frame">
+              <figcaption className="flex items-center justify-between gap-2 border-b border-border bg-surface px-5 py-3">
+                <span className="font-heading text-sm font-semibold">{t.content.heading}</span>
+                <ExampleLabel>{t.content.example}</ExampleLabel>
+              </figcaption>
+              <ul className="divide-y divide-border">
+                {t.content.posts.map((post, idx) => (
+                  <li key={`${post.day}-${post.time}`} className="flex flex-col gap-2.5 px-5 py-3.5">
+                    <div className="flex items-center gap-4">
+                      <div className="flex w-10 shrink-0 flex-col text-xs tabular-nums">
+                        <span className="font-semibold">{post.day}</span>
+                        <span className="text-secondary">{post.time}</span>
+                      </div>
+                      <PostThumb index={idx} />
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-xs text-secondary">{post.kind}</span>
+                        <span className="truncate text-sm font-semibold">{post.title}</span>
                       </div>
                       <Badge
                         tone={postTone[post.state].tone}
                         size="sm"
                         icon={postTone[post.state].icon}
-                        className="self-start sm:hidden"
+                        className="hidden sm:inline-flex"
                       >
                         {post.status}
                       </Badge>
-                      {post.state === 'held' && (
-                        <p className="flex items-start gap-2 rounded-control bg-attention-subtle px-3 py-2 text-xs leading-snug text-attention">
-                          <PauseIcon aria-hidden className="mt-px shrink-0" />
-                          {t.content.heldReason}
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <p className="mt-4 text-sm leading-relaxed text-secondary">{t.content.note}</p>
-            </figure>
-          </div>
-
-          <div className="min-w-0 lg:pt-[7.5rem]">
-            <div>
-              <h3 className="font-heading text-[clamp(1.5rem,1.2rem+1.2vw,2.125rem)] leading-tight font-semibold">
-                {t.report.title}
-              </h3>
-              <p className="mt-4 max-w-[34rem] text-[1.0625rem] leading-relaxed text-secondary">
-                {t.report.body}
-              </p>
-            </div>
-            <figure className="mt-8 rounded-frame border border-border bg-surface p-5 shadow-frame">
-              <figcaption className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-heading text-sm font-semibold">{t.report.heading}</p>
-                  <p className="text-xs text-secondary">{t.report.asOf}</p>
-                </div>
-                <ExampleLabel>{t.report.example}</ExampleLabel>
-              </figcaption>
-              <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {t.report.metrics.map(({ label, value }) => (
-                  <div key={label} className="rounded-panel border border-border bg-canvas px-4 py-3">
-                    <dt className="text-xs text-secondary">{label}</dt>
-                    <dd
-                      className={`mt-1 font-heading font-semibold tabular-nums ${
-                        /^\d+$/.test(value) ? 'text-[1.75rem] leading-9 text-action' : 'text-base leading-9'
-                      }`}
+                    </div>
+                    <Badge
+                      tone={postTone[post.state].tone}
+                      size="sm"
+                      icon={postTone[post.state].icon}
+                      className="self-start sm:hidden"
                     >
-                      {value}
-                    </dd>
-                  </div>
+                      {post.status}
+                    </Badge>
+                    {post.state === 'held' && (
+                      <p className="flex items-start gap-2 rounded-control bg-attention-subtle px-3 py-2 text-xs leading-snug text-attention">
+                        <PauseIcon aria-hidden className="mt-px shrink-0" />
+                        {t.content.heldReason}
+                      </p>
+                    )}
+                  </li>
                 ))}
-              </dl>
-              <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-secondary">
-                <CheckIcon aria-hidden className="mt-0.5 shrink-0 text-success" />
-                {t.report.footerNote}
-              </p>
-            </figure>
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-              {t.report.highlights.map((item) => (
-                <li key={item.title} className="rounded-panel border border-border bg-surface p-4">
-                  <h4 className="font-heading text-sm font-semibold">{item.title}</h4>
-                  <p className="mt-2 text-sm leading-relaxed text-secondary">{item.body}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
+              </ul>
+            </div>
+          </figure>
         </div>
       </Reveal>
     </Section>
@@ -913,51 +827,39 @@ function PostThumb({ index }: { index: number }) {
 }
 
 function Trust({ t }: { t: Copy['trust'] }) {
-  const controlIcons = [
+  const icons = [
     <SettingsIcon key="a" />,
-    <HandIcon key="b" />,
-    <UsersIcon key="c" />,
-    <ListIcon key="d" />,
-  ]
-  const securityIcons = [
-    <KeyIcon key="a" />,
     <ShieldCheckIcon key="b" />,
-    <LayersIcon key="c" />,
-    <TrashIcon key="d" />,
+    <UsersIcon key="c" />,
+    <KeyIcon key="d" />,
   ]
-  const group = (title: string, items: Copy['trust']['control'], icons: ReactNode[]) => (
-    <div>
-      <h3 className="type-eyebrow text-band-accent">{title}</h3>
-      <ul className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2">
-        {items.map((item, i) => (
-          <li key={item.title} className="flex gap-4">
-            <span
-              aria-hidden
-              className="grid size-10 shrink-0 place-items-center rounded-panel bg-white/8 text-lg text-band-accent ring-1 ring-white/10"
-            >
-              {icons[i]}
-            </span>
-            <div>
-              <p className="font-heading font-semibold text-white dark:text-primary">{item.title}</p>
-              <p className="mt-1 text-base leading-relaxed text-band-text/80">{item.body}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
   return (
-    <section id="guven" className="band-glow border-t border-white/10 bg-band py-20 text-band-text md:py-28">
+    <section id="guven" className="border-t border-border bg-canvas py-10 md:py-12">
       <Reveal className={container}>
-        <header className="max-w-[44rem]">
-          <p className="type-eyebrow text-band-accent">{t.eyebrow}</p>
-          <h2 className="type-title mt-3 text-white dark:text-primary">{t.title}</h2>
-          <p className="mt-5 max-w-[38rem] text-lg leading-relaxed text-band-text/85">{t.body}</p>
-        </header>
-        <div className="mt-14 grid gap-14 lg:grid-cols-2 lg:gap-16">
-          {group(t.controlTitle, t.control, controlIcons)}
-          {group(t.securityTitle, t.security, securityIcons)}
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <Eyebrow>{t.eyebrow}</Eyebrow>
+          <span aria-hidden className="hidden text-control sm:inline">·</span>
+          <h2 className="font-heading text-xl leading-tight font-semibold sm:text-2xl">{t.title}</h2>
         </div>
+        <ul className="mt-5 grid overflow-hidden rounded-frame border border-border bg-surface sm:grid-cols-2 lg:grid-cols-4">
+          {t.items.map((item, i) => (
+            <li
+              key={item.title}
+              className="flex items-start gap-3 border-border p-4 not-last:border-b sm:nth-[n+3]:border-b-0 sm:odd:border-r lg:border-b-0 lg:not-last:border-r"
+            >
+              <span
+                aria-hidden
+                className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-control bg-assistant text-sm text-action"
+              >
+                {icons[i]}
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-heading text-sm font-semibold">{item.title}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-secondary sm:text-[0.8125rem]">{item.body}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </Reveal>
     </section>
   )
@@ -970,93 +872,92 @@ function LocalPackage({
   t: Copy['localPackage']
   onNavigate: (r: Route, hash?: string) => void
 }) {
-  const icons = [
-    <ChatIcon key="l" />,
-    <ShieldCheckIcon key="k" />,
-    <ListIcon key="i" />,
-    <UsersIcon key="s" />,
-    <TagIcon key="p" />,
-  ]
+  const icons = [<UsersIcon key="s" />, <ListIcon key="i" />, <ShieldCheckIcon key="k" />]
   return (
-    <Section id="paket" tone="surface">
-      <Reveal>
-        <SectionHeader eyebrow={t.eyebrow} title={t.title} body={t.body} />
-        <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {t.items.map((item, i) => (
-            <li
-              key={item.title}
-              className="card-lift flex min-w-0 flex-col rounded-frame border border-border bg-canvas p-6 last:sm:col-span-2"
+    <section id="paket" className="border-y border-border bg-surface py-10 md:py-12">
+      <Reveal className={container}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <Eyebrow>{t.eyebrow}</Eyebrow>
+            <span aria-hidden className="hidden text-control sm:inline">·</span>
+            <h2 className="font-heading text-xl leading-tight font-semibold sm:text-2xl">{t.title}</h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            {PACKAGE_PRICE && (
+              <span className="font-heading font-semibold">
+                <span className="mr-1.5 font-sans text-xs font-medium text-secondary">{t.priceLabel}:</span>
+                {PACKAGE_PRICE}
+              </span>
+            )}
+            <a
+              href="#pilot"
+              className="hidden items-center gap-1 font-semibold text-action underline-offset-4 hover:underline md:inline-flex"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span
-                  aria-hidden
-                  className="grid size-10 place-items-center rounded-panel bg-assistant text-lg text-action"
-                >
-                  {icons[i]}
-                </span>
-                {item.badge && (
-                  <Badge tone="attention" size="sm" icon={<ClockIcon />}>
-                    {item.badge}
-                  </Badge>
-                )}
-              </div>
-              <h3 className="mt-4 font-heading text-lg leading-snug font-semibold">{item.title}</h3>
-              <p className="mt-2 text-base leading-relaxed text-secondary">{item.body}</p>
-              {i === 1 && (
-                <div className="mt-4">
-                  <p className="text-xs font-semibold text-secondary">{t.legalLabel}</p>
-                  <ul className="mt-2 flex flex-wrap gap-2">
-                    {t.legal.map((doc) => {
-                      const localRoute: Route | null =
-                        doc.path === '/privacy'
-                          ? 'privacy'
-                          : doc.path === '/terms'
-                            ? 'terms'
-                            : doc.path === '/kvkk'
-                              ? 'kvkk'
-                              : null
-                      const href = localRoute ? doc.path : appLink(doc.path)
-                      const chip =
-                        'inline-flex min-h-9 items-center rounded-control border border-border bg-surface px-3 text-sm font-medium'
-                      return (
-                        <li key={doc.path}>
-                          {href ? (
-                            <a
-                              href={href}
-                              onClick={(e) => {
-                                if (!localRoute || !isPlainLeftClick(e)) return
-                                e.preventDefault()
-                                onNavigate(localRoute)
-                              }}
-                              className={`${chip} text-action hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
-                            >
-                              {doc.label}
-                            </a>
-                          ) : (
-                            <span className={`${chip} text-secondary`}>{doc.label}</span>
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
+              {t.cta}
+              <span aria-hidden>→</span>
+            </a>
+          </div>
+        </div>
+        <ul className="mt-5 grid divide-y divide-border overflow-hidden rounded-frame border border-border bg-canvas md:grid-cols-3 md:divide-x md:divide-y-0">
+          {t.items.map((item, i) => (
+            <li key={item.title} className="flex min-w-0 items-start gap-3 p-4">
+              <span
+                aria-hidden
+                className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-control bg-assistant text-sm text-action"
+              >
+                {icons[i]}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-heading text-sm font-semibold">{item.title}</h3>
+                  {item.badge && (
+                    <Badge tone="attention" size="sm" icon={<ClockIcon />}>
+                      {item.badge}
+                    </Badge>
+                  )}
                 </div>
-              )}
+                <p className="mt-1 text-xs leading-relaxed text-secondary sm:text-[0.8125rem]">{item.body}</p>
+              </div>
             </li>
           ))}
         </ul>
-        <div className="mt-8 flex flex-wrap items-center gap-6">
-          {PACKAGE_PRICE && (
-            <div>
-              <p className="type-eyebrow text-secondary">{t.priceLabel}</p>
-              <p className="mt-1 font-heading text-3xl font-semibold">{PACKAGE_PRICE}</p>
-            </div>
-          )}
-          <a href="#pilot" className={`${buttonPrimary} ${buttonLarge}`}>
-            {t.cta}
-          </a>
+        <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary">
+          <span className="font-semibold">{t.legalLabel}:</span>
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {t.legal.map((doc) => {
+              const localRoute: Route | null =
+                doc.path === '/privacy'
+                  ? 'privacy'
+                  : doc.path === '/terms'
+                    ? 'terms'
+                    : doc.path === '/kvkk'
+                      ? 'kvkk'
+                      : null
+              const href = localRoute ? doc.path : appLink(doc.path)
+              return (
+                <li key={doc.path}>
+                  {href ? (
+                    <a
+                      href={href}
+                      onClick={(e) => {
+                        if (!localRoute || !isPlainLeftClick(e)) return
+                        e.preventDefault()
+                        onNavigate(localRoute)
+                      }}
+                      className="font-medium text-action underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    >
+                      {doc.label}
+                    </a>
+                  ) : (
+                    <span>{doc.label}</span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
         </div>
       </Reveal>
-    </Section>
+    </section>
   )
 }
 
@@ -1109,37 +1010,37 @@ function Pilot({
     <section
       id="pilot"
       ref={pilotRef}
-      className="relative overflow-hidden border-t border-border bg-assistant py-20 md:py-28"
+      className="relative overflow-hidden border-t border-border bg-assistant py-14 md:py-20"
     >
       <div
-        className={`${container} relative grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:gap-16`}
+        className={`${container} relative grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:items-start lg:gap-16`}
       >
         <div className="min-w-0">
           <SectionHeader eyebrow={t.pilot.eyebrow} title={t.pilot.title} body={t.pilot.body} />
 
-          <ul className="mt-10 grid gap-3 sm:grid-cols-2">
-            {t.pilot.expectations.map((item) => (
-              <li key={item.title} className="card-lift rounded-panel border border-border bg-surface p-5">
-                <Badge tone="brand" size="sm">
-                  {item.badge}
-                </Badge>
-                <h3 className="mt-3 font-heading text-base font-semibold">{item.title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-secondary">{item.detail}</p>
+          <ul className="mt-6 flex flex-wrap gap-2">
+            {t.pilot.highlights.map((item) => (
+              <li
+                key={item}
+                className="inline-flex items-center gap-2 rounded-control border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-primary"
+              >
+                <CheckIcon className="text-success" />
+                {item}
               </li>
             ))}
           </ul>
 
-          <div className="mt-10">
+          <div className="mt-7">
             <h3 className="type-eyebrow text-secondary">{t.pilot.nextStepsTitle}</h3>
-            <ol className="mt-4 grid gap-4 sm:grid-cols-3">
+            <ol className="mt-3 grid gap-3 sm:grid-cols-3">
               {t.pilot.nextSteps.map((step, i) => (
-                <li key={step.title} className="flex gap-3 sm:flex-col sm:gap-2">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-band font-heading text-sm font-semibold text-band-accent">
+                <li key={step.title} className="flex items-start gap-2.5 rounded-panel border border-border bg-surface/70 p-3.5 sm:flex-col sm:gap-1.5">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-band font-heading text-xs font-semibold text-band-accent">
                     {i + 1}
                   </span>
                   <div>
-                    <p className="font-semibold">{step.title}</p>
-                    <p className="text-sm text-secondary">{step.body}</p>
+                    <p className="text-sm font-semibold">{step.title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-secondary">{step.body}</p>
                   </div>
                 </li>
               ))}
@@ -1147,7 +1048,7 @@ function Pilot({
           </div>
         </div>
 
-        <div className="lg:sticky lg:top-24 lg:self-start">
+        <div>
           <WaitlistForm
             t={t.form}
             pilot={t.pilot}

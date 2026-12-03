@@ -3,7 +3,6 @@ import type { Copy, Lang } from './copy'
 import { Brand } from './BrandIdentity'
 import { PhoneFrame } from './PhoneFrame'
 import {
-  BookIcon,
   CalendarIcon,
   ChatIcon,
   CheckIcon,
@@ -72,76 +71,62 @@ const storiesCopy: Record<Lang, StoryCopy> = {
         tab: 'Mesajdan randevuya',
         label: 'Instagram DM',
         question: '“Yarın 14:00’te kedim için aşı randevusu alabilir miyim?”',
-        work: 'Bağlı takvimde müsaitliği kontrol eder, randevu talebini kararınıza sunar. İşlem doğrulanınca müşteriyi bilgilendirir.',
+        work: 'Bağlı takvimde müsaitliği kontrol eder, randevu talebini kararınıza sunar ve onaylanınca müşteriyi bilgilendirir.',
         reply: 'Kedinizin aşı randevusu yarın 14:00–14:30 için oluşturuldu.',
         result: 'Mesaj, takvimde kayıtlı bir randevuya dönüşür.',
-        note: 'Mevcut pilotta randevu oluşturma, değiştirme ve iptal işlemleri kararınızla yapılır. Takvim bağlantısı gerekir.',
-      },
-      {
-        tab: 'Tek değişiklik, güncel bilgi',
-        label: 'Telegram’dan talimatınız',
-        question: '“Öğrenci indirimi bitti. Artık hiçbir yerde geçmesin.”',
-        work: 'İndirimi anan bekleyen müşteri yanıtını ve Cumartesi kampanya Story’sini bulur. Değişikliği uygulamadan önce onayınızı ister.',
-        reply: 'Öğrenci indirimi bilgi kartlarınızdan kaldırıldı. Bekleyen yanıt indirimsiz hazırlandı. Cumartesi Story’si incelemenizi bekliyor; biten kampanyayla yayımlanmayacak.',
-        result: 'Tek onayla biten kampanya yanıtlardan ve paylaşımlardan kalkar.',
-        note: 'Bilgi değişikliği doğrulandıktan sonra uygulanır. Etkilenen yanıtlar yeniden hazırlanır, planlı içerikler incelemeye alınır.',
+        note: 'Randevu oluşturma, değiştirme ve iptal işlemleri kararınızla yapılır; takvim bağlantısı gerekir.',
       },
       {
         tab: 'Story yanıtı ve etiket',
         label: 'Yayınladığınız Story’ye yanıt',
         question: '“Bu pastadan 24 Aralık için sipariş verebilir miyim?”',
-        work: 'Yayınladığınız Story’nin başlığını ve içeriğini bağlama alarak yanıt hazırlar. Story etiketlemelerinde sizin yazdığınız teşekkür şablonunu onayınıza sunar.',
+        work: 'Yayınladığınız Story’nin içeriğini bağlama alarak yanıt hazırlar; etiketlemelerde teşekkür şablonunuzu onayınıza sunar.',
         reply: 'Merhaba! Yılbaşı pastası siparişlerini 20 Aralık’a kadar alıyoruz; 24 Aralık teslimi uygun.',
         result: 'Story etkileşimleri bağlamını kaybetmeden konuşmaya dönüşür.',
-        note: 'Yalnızca işletmenizin yayınladığı Story’lerin bağlamı kullanılır. Etiket teşekkürleri sizin belirlediğiniz şablonla ve onayınızla gönderilir.',
+        note: 'Yalnızca işletmenizin yayınladığı Story bağlamı kullanılır; etiket teşekkürleri onayınızla gider.',
       },
     ],
     capabilities: {
       eyebrow: 'İşletmenizi tanıyan asistan',
       title: 'Hazır yanıtlardan çok daha fazlası.',
-      body: 'Müşterinizin dili, konuşmanın geçmişi, gönderdiği ses veya fotoğraf… Pivoris bütün bunları işin bağlamında ele alır.',
-      languageTitle: 'Müşteriniz hangi dilde yazıyor?',
+      body: 'Müşterinizin dilini, sesli mesajını, fotoğrafını ve geçmiş tercihlerini işin bağlamında ele alır.',
+      languageTitle: 'Beş dilde müşteri iletişimi',
       languageBody:
-        'Türkçe, İngilizce, Almanca, Rusça ve Arapça. İşletmeniz için yanıt dillerini seçin; müşterinizle kendi dilinde iletişim kurun.',
+        'Türkçe, İngilizce, Almanca, Rusça ve Arapça. Yanıt dillerini seçin; müşterinizle kendi dilinde konuşun.',
       cards: [
         {
-          title: 'Sesli mesajları ve fotoğrafları anlaşılır kılar',
-          body: 'Sesli mesajları yazıya çevirir; sesli mesaj yanıtları her zaman onayınızla gönderilir. Müşteri fotoğraflarını sizin incelemeniz için özetler ve otomatik yanıtlamak yerine size yönlendirir.',
+          title: 'Sesli mesajları ve fotoğrafları özetler',
+          body: 'Sesli mesajları yazıya çevirir (yanıtlar onayınızla gider); müşteri fotoğraflarını özetleyip size yönlendirir.',
           tag: 'Sesli mesaj + görsel özeti',
         },
         {
-          title: 'Müşteriyi ve sizin üslubunuzu hatırlar',
-          body: 'İlgili müşteri tercihlerini hatırlar. Samimi ya da resmî dil, yanıt uzunluğu ve emoji kullanımı işletmenize uyarlanır.',
+          title: 'Müşteriyi ve üslubunuzu hatırlar',
+          body: 'Müşteri tercihlerini korur; samimi ya da resmî dil, uzunluk ve emoji kullanımı işletmenize uyarlanır.',
           tag: 'Müşteri hafızası + üslup',
         },
         {
-          title: 'Geri dönüş bekleyenleri görün',
-          body: 'Fiyat veya randevu sorup henüz randevuya dönüşmeyen müşterileri listeleyin, CSV olarak indirin. İsteğe bağlı takip mesajı taslakları hazırlansın.',
+          title: 'Geri dönüş bekleyenleri listeler',
+          body: 'Fiyat sorup henüz randevuya dönüşmeyen müşterileri görün, CSV indirin ve isteğe bağlı takip taslağı hazırlatın.',
           tag: 'Müşteri listesi + takip',
-        },
-        {
-          title: 'Hızlı öğretin, önce kendiniz deneyin',
-          body: 'Web sitenizden ve Instagram profilinizden bilgi önerileri alın. Test sohbetinde, müşteriye mesaj göndermeden asistanınızın yanıtlarını deneyin.',
-          tag: 'Bilgi aktarımı + test sohbeti',
         },
       ],
     },
     channel: {
-      whatsappTitle: 'Günün özeti',
+      whatsappTitle: 'Onay ve bildirimler',
       whatsappMessage:
-        'Bugün 14 mesaj geldi. 11 konuşma otomatik yanıtlandı, 2 konuşma size iletildi; 1 mesaj yanıt bekliyor.',
-      whatsappDetail: 'Sıradaki paylaşım: yarın 19:00. İncelemeniz gereken işler uygulamada.',
+        'Yeni randevu talebi: @selin.k yarın 15:30 için müsaitlik sordu. Takvimde yer açık.',
+      whatsappDetail: 'Desteklenen mesajlaşma penceresinde tek dokunuşla onaylayın veya reddedin.',
       whatsappNote:
-        'WhatsApp bildirim ve işlem butonları içindir. Serbest metinle talimat vermek için Telegram’ı kullanın.',
+        'WhatsApp bildirim ve onay butonları içindir; serbest metinle komutlar Telegram’dadır.',
       appTitle: 'İşletmeniz tek yerde',
       appItems: [
         'Gelen kutusu ve konuşmalar',
         'İçerik takvimi ve yayınlar',
         'Randevular ve müşteri listesi',
-        'Ana ekrana eklenebilir (PWA) ve Web Push bildirimleri',
+        'Ana ekrana eklenebilir (PWA) + Web Push bildirimleri',
       ],
       appNote:
-        'Telefonunuzun ana ekranına uygulama gibi ekleyin; Telegram veya WhatsApp olmadan da anlık Web Push bildirimleri alın.',
+        'Ana ekrana ekleyip Telegram veya WhatsApp olmadan da anlık bildirim alabilirsiniz.',
     },
   },
   en: {
@@ -165,76 +150,62 @@ const storiesCopy: Record<Lang, StoryCopy> = {
         tab: 'Message to appointment',
         label: 'Instagram DM',
         question: '“Can I book my cat’s vaccination for tomorrow at 14:00?”',
-        work: 'Checks the connected calendar and brings the appointment request to you. Once the operation is confirmed, it informs the customer.',
+        work: 'Checks your connected calendar, brings the request for your decision and confirms with the customer.',
         reply: 'Your cat’s vaccination is booked for tomorrow, 14:00–14:30.',
-        result: 'A message becomes an appointment recorded in your calendar.',
-        note: 'Booking, rescheduling and cancellation require your decision in the current pilot. A calendar connection is required.',
-      },
-      {
-        tab: 'One update, current details',
-        label: 'Your Telegram instruction',
-        question: '“The student discount has ended. Don’t mention it anywhere.”',
-        work: 'Finds the pending customer reply and Saturday’s promo Story that mention the discount, then asks for your approval before making the change.',
-        reply: 'The student discount is removed from your facts. The pending reply was redrafted without it. Saturday’s Story is waiting for your review; it won’t publish with the ended offer.',
-        result: 'One approval retires the offer from replies and posts.',
-        note: 'Fact changes take effect after confirmation. Affected replies are redrafted and scheduled content is held for review.',
+        result: 'A message becomes an appointment in your calendar.',
+        note: 'Booking, rescheduling and cancellation require your decision; a calendar connection is needed.',
       },
       {
         tab: 'Story reply & mention',
         label: 'Reply to your published Story',
         question: '“Can I order this cake for 24 December?”',
-        work: 'Uses your published Story’s title and overlay details to draft a grounded reply. For Story mentions, prepares your own thank-you template for approval.',
+        work: 'Uses your published Story’s details to draft a reply, and prepares your thank-you template on Story mentions.',
         reply: 'Hi! We take holiday cake orders until 20 December, so delivery on the 24th works.',
         result: 'Story engagement turns into a grounded conversation.',
-        note: 'Only context from Stories published by your business is used. Mention thank-yous use your own template and go through approval.',
+        note: 'Only context from your own published Stories is used; mention thank-yous require approval.',
       },
     ],
     capabilities: {
       eyebrow: 'An assistant that knows your business',
       title: 'Much more than canned replies.',
-      body: 'Your customer’s language, the conversation history, a voice note or photo they sent… Pivoris handles them safely in context.',
-      languageTitle: 'What language does your customer speak?',
+      body: 'Handles your customer’s language, voice notes, photos and preferences safely in context.',
+      languageTitle: 'Customer replies in five languages',
       languageBody:
-        'Turkish, English, German, Russian and Arabic. Enable the reply languages your business needs and meet customers in their own language.',
+        'Turkish, English, German, Russian and Arabic. Enable the languages your business needs.',
       cards: [
         {
-          title: 'Makes voice notes and photos easy to review',
-          body: 'Transcribes voice notes (voice-based replies always require your review). Summarises customer photos for you to review and hands them to a person instead of replying automatically.',
+          title: 'Summarises voice notes and photos',
+          body: 'Transcribes voice notes (replies require your review) and summarises customer photos before handing off to you.',
           tag: 'Voice notes + photo summaries',
         },
         {
           title: 'Remembers customers and your voice',
-          body: 'Retains relevant customer preferences. Set a warm or formal tone, reply length and emoji use to suit your business.',
+          body: 'Retains customer preferences while matching your warm or formal tone, length and emoji style.',
           tag: 'Customer memory + voice',
         },
         {
-          title: 'See who still needs a follow-up',
-          body: 'List customers whose price or booking enquiry has not become an appointment and export a CSV. Enable optional follow-up drafts.',
+          title: 'Lists leads needing follow-up',
+          body: 'See price or booking enquiries that have not converted yet, export CSVs and prepare optional follow-up drafts.',
           tag: 'Customer list + follow-up',
-        },
-        {
-          title: 'Teach it quickly, try it yourself first',
-          body: 'Import suggested facts from your website and Instagram profile. Try your assistant in the test chat without sending real customer messages.',
-          tag: 'Import + practice chat',
         },
       ],
     },
     channel: {
-      whatsappTitle: 'Daily summary',
+      whatsappTitle: 'Approvals & alerts',
       whatsappMessage:
-        '14 messages received today. 11 conversations answered automatically, 2 passed to you and 1 message awaiting a reply.',
-      whatsappDetail: 'Next post: tomorrow at 19:00. Items needing your attention are in the app.',
+        'New booking request: @emma.k asked for tomorrow at 15:30. The slot is open on your calendar.',
+      whatsappDetail: 'Approve or decline in one tap within the supported messaging window.',
       whatsappNote:
-        'WhatsApp is for notifications and action buttons. Use Telegram for free-text instructions.',
+        'WhatsApp is for notifications and action buttons; free-text commands live on Telegram.',
       appTitle: 'Your business in one place',
       appItems: [
         'Inbox and conversations',
         'Content calendar and publications',
         'Appointments and customer list',
-        'Installable on your home screen (PWA) with Web Push',
+        'Installable on home screen (PWA) + Web Push',
       ],
       appNote:
-        'Add it to your phone’s home screen like an app and receive Web Push notifications even without Telegram or WhatsApp.',
+        'Add it to your phone’s home screen and get instant notifications without Telegram or WhatsApp.',
     },
   },
 }
@@ -294,31 +265,30 @@ export function JourneySection({ lang }: { lang: Lang }) {
   const [selected, setSelected] = useState(0)
   const story = t.stories[selected]
   return (
-    <section id="otomasyon" className="band-glow mt-8 bg-band py-20 text-band-text md:py-24">
+    <section id="otomasyon" className="band-glow bg-band py-14 text-band-text md:py-20">
       <div className="gutter mx-auto max-w-[86rem]">
-        <div className="max-w-[48rem]">
-          <p className="text-sm font-semibold text-band-accent">{t.eyebrow}</p>
-          <h2 className="type-title mt-4 text-white dark:text-primary">{t.title}</h2>
-          <p className="mt-5 text-lg leading-relaxed text-band-text/85">{t.body}</p>
-        </div>
-        <div role="group" aria-label={t.title} className="mt-8 flex flex-wrap gap-2">
-          {t.stories.map((s, i) => (
-            <button
-              key={s.tab}
-              type="button"
-              aria-pressed={selected === i}
-              onClick={() => setSelected(i)}
-              className="min-h-11 rounded-control border border-band-text/20 px-5 py-2 text-sm font-medium transition-colors hover:bg-band-text/10 aria-pressed:border-band-accent aria-pressed:bg-band-accent aria-pressed:text-on-band-accent"
-            >
-              {s.tab}
-            </button>
-          ))}
-        </div>
-        <div className="mt-6 rounded-frame border border-band-text/20 bg-canvas p-5 text-primary shadow-frame sm:p-8">
-          <div className="mb-6 flex justify-end">
-            <ExampleLabel>{t.example}</ExampleLabel>
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-[40rem]">
+            <p className="text-sm font-semibold text-band-accent">{t.eyebrow}</p>
+            <h2 className="type-title mt-2 text-white dark:text-primary">{t.title}</h2>
+            <p className="mt-3 text-base leading-relaxed text-band-text/85 sm:text-lg">{t.body}</p>
           </div>
-          <div key={selected} className="pop-in grid gap-6 lg:grid-cols-[1fr_1fr_1.1fr] lg:gap-8">
+          <div role="group" aria-label={t.title} className="flex flex-wrap gap-2">
+            {t.stories.map((s, i) => (
+              <button
+                key={s.tab}
+                type="button"
+                aria-pressed={selected === i}
+                onClick={() => setSelected(i)}
+                className="min-h-10 rounded-control border border-band-text/20 px-4 py-2 text-sm font-medium transition-colors hover:bg-band-text/10 aria-pressed:border-band-accent aria-pressed:bg-band-accent aria-pressed:text-on-band-accent"
+              >
+                {s.tab}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-6 rounded-frame border border-band-text/20 bg-canvas p-5 text-primary shadow-frame sm:p-6">
+          <div key={selected} className="pop-in grid gap-5 lg:grid-cols-[1fr_1fr_1.1fr] lg:gap-7">
             <div>
               <p className="flex items-center gap-2 text-sm font-semibold text-secondary">
                 <span className="grid size-6 place-items-center rounded-full bg-surface-subtle text-xs font-semibold text-primary">
@@ -327,7 +297,7 @@ export function JourneySection({ lang }: { lang: Lang }) {
                 <ChatIcon />
                 {story.label}
               </p>
-              <p className="mt-4 rounded-panel border border-border bg-surface p-4 text-lg leading-relaxed font-medium">
+              <p className="mt-3 rounded-panel border border-border bg-surface p-3.5 text-base leading-relaxed font-medium">
                 {story.question}
               </p>
             </div>
@@ -339,20 +309,20 @@ export function JourneySection({ lang }: { lang: Lang }) {
                 <SettingsIcon />
                 {t.working}
               </p>
-              <p className="mt-4 text-base leading-relaxed text-secondary">{story.work}</p>
+              <p className="mt-3 text-sm leading-relaxed text-secondary sm:text-base">{story.work}</p>
             </div>
-            <div className="rounded-panel border border-action/20 bg-assistant p-5">
-              <p className="text-base leading-relaxed font-medium text-primary">{story.reply}</p>
-              <p className="mt-5 flex items-center gap-2 text-sm font-semibold text-action">
+            <div className="rounded-panel border border-action/20 bg-assistant p-4">
+              <p className="text-sm leading-relaxed font-medium text-primary sm:text-base">{story.reply}</p>
+              <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-action">
                 <CheckIcon />
-                {t.result}
+                {t.result}: <span className="text-primary">{story.result}</span>
               </p>
-              <p className="mt-2 font-heading text-lg font-semibold">{story.result}</p>
             </div>
           </div>
-          <p className="mt-6 border-t border-border pt-5 text-sm leading-relaxed text-secondary">
-            {story.note}
-          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-xs text-secondary">
+            <span>{story.note}</span>
+            <ExampleLabel>{t.example}</ExampleLabel>
+          </div>
         </div>
       </div>
     </section>
@@ -368,58 +338,67 @@ export function CapabilitiesSection({ lang }: { lang: Lang }) {
     <ImageIcon key="image" />,
     <UsersIcon key="users" />,
     <ChatIcon key="chat" />,
-    <BookIcon key="book" />,
   ]
   return (
-    <section id="yetenekler" className="border-y border-border bg-surface py-20 md:py-28">
+    <section id="yetenekler" className="border-y border-border bg-surface py-14 md:py-20">
       <div className="gutter mx-auto max-w-[86rem]">
         <SectionHeader eyebrow={t.eyebrow} title={t.title} body={t.body} />
-        <div className="mt-12 grid gap-4 lg:grid-cols-3">
-          <article className="card-lift rounded-frame border border-border bg-assistant p-6 sm:p-8 lg:row-span-2">
-            <h3 className="font-heading text-2xl font-semibold">{t.languageTitle}</h3>
-            <p className="mt-4 text-base leading-relaxed text-secondary">{t.languageBody}</p>
-            <div role="group" aria-label={t.languageTitle} className="mt-6 flex flex-wrap gap-2">
-              {languages.map((l, i) => (
-                <button
-                  key={l.code}
-                  type="button"
-                  lang={l.code}
-                  aria-pressed={i === selected}
-                  onClick={() => setSelected(i)}
-                  className="min-h-11 rounded-control border border-border bg-surface px-3 text-sm font-medium transition-colors hover:border-control aria-pressed:border-action aria-pressed:bg-action aria-pressed:text-on-action"
-                >
-                  {l.name}
-                </button>
-              ))}
+        <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-stretch">
+          <article className="card-lift flex flex-col justify-between rounded-frame border border-border bg-assistant p-5 sm:p-6">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-heading text-xl font-semibold">{t.languageTitle}</h3>
+                <ExampleLabel>{storiesCopy[lang].example}</ExampleLabel>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-secondary">{t.languageBody}</p>
+              <div role="group" aria-label={t.languageTitle} className="mt-4 flex flex-wrap gap-1.5">
+                {languages.map((l, i) => (
+                  <button
+                    key={l.code}
+                    type="button"
+                    lang={l.code}
+                    aria-pressed={i === selected}
+                    onClick={() => setSelected(i)}
+                    className="min-h-9 rounded-control border border-border bg-surface px-3 text-xs font-medium transition-colors hover:border-control aria-pressed:border-action aria-pressed:bg-action aria-pressed:text-on-action"
+                  >
+                    {l.name}
+                  </button>
+                ))}
+              </div>
             </div>
             <div
               key={language.code}
               lang={language.code}
               dir={language.code === 'ar' ? 'rtl' : 'ltr'}
-              className="pop-in mt-8 space-y-3 text-base leading-relaxed"
+              className="pop-in mt-5 space-y-2.5 text-sm leading-relaxed"
             >
-              <p className="mr-5 rounded-2xl rounded-bl-sm border border-border bg-surface p-3">
+              <p className="mr-6 rounded-2xl rounded-bl-sm border border-border bg-surface px-3.5 py-2.5">
                 {language.question}
               </p>
-              <p className="ml-5 rounded-2xl rounded-br-sm bg-action p-3 text-on-action">{language.reply}</p>
-            </div>
-            <div className="mt-5">
-              <ExampleLabel>{storiesCopy[lang].example}</ExampleLabel>
+              <p className="ml-6 rounded-2xl rounded-br-sm bg-action px-3.5 py-2.5 text-on-action">
+                {language.reply}
+              </p>
             </div>
           </article>
-          {t.cards.map((card, i) => (
-            <article key={card.title} className="card-lift rounded-frame border border-border bg-canvas p-6">
-              <span
-                aria-hidden
-                className="grid size-10 place-items-center rounded-panel bg-assistant text-xl text-action"
-              >
-                {icons[i]}
-              </span>
-              <h3 className="mt-5 font-heading text-xl font-semibold">{card.title}</h3>
-              <p className="mt-3 text-base leading-relaxed text-secondary">{card.body}</p>
-              <p className="mt-5 text-sm font-semibold text-action">{card.tag}</p>
-            </article>
-          ))}
+          <div className="grid divide-y divide-border overflow-hidden rounded-frame border border-border bg-canvas">
+            {t.cards.map((card, i) => (
+              <article key={card.title} className="flex items-start gap-3.5 p-4 sm:p-5">
+                <span
+                  aria-hidden
+                  className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-panel bg-assistant text-lg text-action"
+                >
+                  {icons[i]}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                    <h3 className="font-heading text-base font-semibold">{card.title}</h3>
+                    <span className="text-xs font-semibold text-action">{card.tag}</span>
+                  </div>
+                  <p className="mt-1 text-sm leading-relaxed text-secondary">{card.body}</p>
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
       </div>
     </section>
@@ -438,44 +417,44 @@ export function ChannelPreview({
   const t = storiesCopy[lang].channel
   return (
     <PhoneFrame label={owner.example} clock="21:00">
-      <div className="flex min-h-[32rem] flex-col bg-canvas">
-        <div className="flex items-center gap-3 border-b border-border bg-surface p-4">
+      <div className="flex min-h-[24rem] flex-col bg-canvas">
+        <div className="flex items-center gap-3 border-b border-border bg-surface px-4 py-3">
           <Brand variant="monogram" size="sm" />
           <div>
-            <p className="font-semibold">Pivoris</p>
-            <p className="text-sm text-secondary">{owner.channels[channel].title}</p>
+            <p className="text-sm font-semibold">Pivoris</p>
+            <p className="text-xs text-secondary">{owner.channels[channel].title}</p>
           </div>
         </div>
         {channel === 1 ? (
-          <div className="dot-field flex flex-1 flex-col justify-center gap-4 p-4">
-            <div className="rounded-2xl rounded-bl-sm border border-border bg-surface p-4">
-              <p className="flex items-center gap-2 font-heading font-semibold">
+          <div className="dot-field flex flex-1 flex-col justify-center gap-3 p-4">
+            <div className="rounded-2xl rounded-bl-sm border border-border bg-surface p-3.5">
+              <p className="flex items-center gap-2 font-heading text-sm font-semibold">
                 <CalendarIcon className="text-action" />
                 {t.whatsappTitle}
               </p>
-              <p className="mt-3 text-base leading-relaxed">{t.whatsappMessage}</p>
-              <p className="mt-3 text-sm leading-relaxed text-secondary">{t.whatsappDetail}</p>
-              <p className="mt-3 text-right text-xs text-secondary">21:00</p>
+              <p className="mt-2 text-sm leading-relaxed">{t.whatsappMessage}</p>
+              <p className="mt-2 text-xs leading-relaxed text-secondary">{t.whatsappDetail}</p>
+              <p className="mt-2 text-right text-xs text-secondary">21:00</p>
             </div>
-            <p className="rounded-panel bg-assistant p-3 text-sm leading-relaxed text-secondary">
+            <p className="rounded-panel bg-assistant p-3 text-xs leading-relaxed text-secondary">
               {t.whatsappNote}
             </p>
           </div>
         ) : (
-          <div className="flex flex-1 flex-col p-5">
-            <p className="mt-4 font-heading text-2xl font-semibold">{t.appTitle}</p>
-            <ul className="mt-6 space-y-3">
+          <div className="flex flex-1 flex-col p-4">
+            <p className="font-heading text-lg font-semibold">{t.appTitle}</p>
+            <ul className="mt-3 space-y-2">
               {t.appItems.map((item) => (
                 <li
                   key={item}
-                  className="flex items-center gap-3 rounded-panel border border-border bg-surface p-4 text-base"
+                  className="flex items-center gap-2.5 rounded-panel border border-border bg-surface px-3.5 py-2.5 text-sm"
                 >
                   <CheckIcon className="shrink-0 text-success" />
                   {item}
                 </li>
               ))}
             </ul>
-            <p className="mt-6 text-sm leading-relaxed text-secondary">{t.appNote}</p>
+            <p className="mt-3 text-xs leading-relaxed text-secondary">{t.appNote}</p>
           </div>
         )}
       </div>

@@ -38,7 +38,7 @@ npm run typecheck
   cafe; set in `App.tsx`) so the page never repeats one studio's prices; a pick makes them all follow
   it. Keep each concrete example (a price, a price change, an unanswered question) in one place, and
   give the fixed sections their own sectors. Operational stories, channel previews and the five-language demo
-  live in `src/ProductStories.tsx`, and the before/after night comparison lives in `src/ChaosToCalm.tsx`.
+  live in `src/ProductStories.tsx`.
   Telegram supports owner commands, photos, tasks and answers; optional WhatsApp supports
   notifications, summaries and in-window approval buttons, not free-text commands. Calendar
   changes and publication retain the current pilot decision requirements. Provider permissions,
@@ -63,9 +63,7 @@ npm run typecheck
   shows a "message us on WhatsApp" fallback under the form for visitors who prefer a phone number;
   unset, it is hidden.
 - **Legal pages (`/privacy`, `/terms`, `/kvkk`)**: bilingual (Turkish and English) Privacy Policy and Terms of Use pages, plus a Turkish-only KVKK Aydınlatma Metni page (`/kvkk`, linked in Turkish mode only), live directly in this static site (`src/LegalPage.tsx`, copy in `src/legalCopy.ts`) and are linked in the footer, `#paket` section, and waitlist form. `Caddyfile` serves `index.html` for those SPA routes.
-- **Local package** (`#paket`, copy `localPackage` in `src/copy.ts`): language, KVKK documents, TRY invoice, setup and the
-  verified-price guarantee. Each claim is checked against the code and `docs/legal/`; see
-  `docs/implementation/features-phase-4-before-self-service/s03-landing-report.md`. Two optional build-time
+- **Local package** (`#paket`, copy `localPackage` in `src/copy.ts`): assisted setup, fixed TRY/USD billing & invoice, and KVKK templates (keeping language and verified-price claims solely in their dedicated sections above to avoid repetition). Two optional build-time
   variables: `VITE_PACKAGE_PRICE` (shown verbatim as the package price; **unset by default, and then no price is
   rendered**, because pricing is not settled) and `VITE_APP_URL` (the web app's `https://` origin; used to link the
   interactive `/data-deletion` status lookup page in the app when set).

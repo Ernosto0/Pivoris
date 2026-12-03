@@ -60,7 +60,6 @@ export type Copy = {
   }
   promises: Titled[]
   audience: { label: string; items: string[] }
-  how: { eyebrow: string; title: string; body: string; steps: Titled[] }
   knowledge: {
     eyebrow: string
     title: string
@@ -111,7 +110,6 @@ export type Copy = {
     title: string
     body: string
     channels: Titled[]
-    note: string
     example: string
     bot: string
     botSub: string
@@ -132,32 +130,16 @@ export type Copy = {
     heldReason: string
     posts: { day: string; time: string; kind: string; title: string; status: string; state: PostStatus }[]
   }
-  report: {
-    title: string
-    body: string
-    example: string
-    heading: string
-    asOf: string
-    metrics: { label: string; value: string }[]
-    footerNote: string
-    highlights: Titled[]
-  }
   trust: {
     eyebrow: string
     title: string
-    body: string
-    controlTitle: string
-    control: Titled[]
-    securityTitle: string
-    security: Titled[]
+    items: [Titled, Titled, Titled, Titled]
   }
-  // The local package (D-06). Five items, in this order: language, KVKK documents, invoice,
-  // setup, verified-price guarantee. The price is not copy: it comes from config.ts.
+  // Compact local package (#paket): setup, billing/invoice, KVKK templates. Price comes from config.ts.
   localPackage: {
     eyebrow: string
     title: string
-    body: string
-    items: [Packaged, Packaged, Packaged, Packaged, Packaged]
+    items: [Packaged, Packaged, Packaged]
     legalLabel: string
     legal: { label: string; path: string }[]
     priceLabel: string
@@ -168,7 +150,7 @@ export type Copy = {
     eyebrow: string
     title: string
     body: string
-    expectations: { badge: string; title: string; detail: string }[]
+    highlights: [string, string, string]
     nextStepsTitle: string
     nextSteps: Titled[]
     whatsappDirectLabel: string
@@ -295,33 +277,10 @@ export const copy: Record<Lang, Copy> = {
         'Hizmet işletmeleri',
       ],
     },
-    how: {
-      eyebrow: 'Nasıl çalışır',
-      title: 'İşletmenizi öğretin. Rutin işleri devredin.',
-      body: 'Bir kez kurun; asistanınız müşteri sorularını karşılasın. Siz sohbetten yönetin ve günün sonunda neler olduğunu görün.',
-      steps: [
-        {
-          title: 'İşletmenizi tanıtın',
-          body: 'Web sitenizden, Instagram profilinizden veya fiyat listenizden başlayın. Kullanılacak bilgileri doğrulayın.',
-        },
-        {
-          title: 'Otomasyonu seçin',
-          body: 'İsterseniz onayla başlayın, isterseniz rutin DM ve yorum yanıtlarını otomatiğe alın. 20’den fazla temiz onaydan sonra uygun konuları otomatiğe almayı önerir.',
-        },
-        {
-          title: 'Asistanınız çalışsın',
-          body: 'Soruları güncel bilgilerinizle yanıtlasın, konuşmanın bağlamını korusun, eksik bilgiyi gerektiğinde size sorsun.',
-        },
-        {
-          title: 'Sohbetten takip edin',
-          body: 'Telegram’dan görev verin. Sabah özetleri, günlük raporlar ve önemli gelişmeler uygulama (Web Push), Telegram veya WhatsApp’ınıza gelsin.',
-        },
-      ],
-    },
     knowledge: {
       eyebrow: 'Bilgi kaynağı',
       title: 'Bir kez öğretin, her yanıtta güncel kalsın.',
-      body: 'Web sitenizden ve Instagram profilinizden bilgi önerileri alın veya hazır fiyat mesajınızı yapıştırın. Doğruladığınız fiyatlar, saatler ve hizmetler hem müşteri yanıtlarına hem içeriklere kaynak olsun.',
+      body: 'Web sitenizden, Instagram profilinizden veya fiyat mesajınızdan başlayın; doğruladığınız bilgiler tüm yanıtlara ve içeriklere kaynak olsun.',
       pasteLabel: 'Yapıştırdığınız metin',
       pasteSample:
         'Reformer Pilates Stüdyosu · Hafta içi 08:00–21:00 · Aylık üyelik (haftada 2 ders) 6.000 TL. İlk deneme dersimiz ücretsizdir. Adres: Bahçelievler Mah. No: 12',
@@ -344,19 +303,19 @@ export const copy: Record<Lang, Copy> = {
     demo: {
       eyebrow: 'Otomatik müşteri iletişimi',
       title: 'Soru geldi. Yanıt gitti. Siz işinize devam ettiniz.',
-      body: 'Rutin sorularda yanıt hazırlamakla kalmaz, etkinleştirdiğiniz otomasyonla doğrudan gönderir. Fiyat ve saat gibi bilgiler doğruladığınız kayıtlardan gelir.',
+      body: 'Rutin soruları doğruladığınız kayıtlarla doğrudan yanıtlar; bilmediği konuda tahmin yürütmez.',
       points: [
         {
           title: 'Rutin sorularda otomatik gönderim',
-          body: 'Selamlama, çalışma saatleri, adres, hizmet ve uygun standart fiyat soruları kendi akışında yanıtlanır.',
+          body: 'Saat, adres, hizmet ve standart fiyat soruları kendi akışında yanıtlanır.',
         },
         {
-          title: 'İşletmenizin bilgisiyle konuşur',
-          body: 'Yanıttaki fiyatın kaynağı bellidir. Bir değişiklik yaptığınızda sonraki yanıtlar güncel bilgiyi kullanır.',
+          title: 'Kaynağı izlenebilir yanıtlar',
+          body: 'Her değerin hangi bilgi kartından geldiği ve ne zaman doğrulandığı bellidir.',
         },
         {
-          title: 'Gerektiğinde sizi sohbete dahil eder',
-          body: 'Eksik bilgi veya özel bir talep varsa size sorar. Her rutin mesajı sizin yazmanız gerekmez.',
+          title: 'Bilinmeyende durur ve size sorar',
+          body: 'Eksik bilgi veya özel talepte tahmin etmez; cevabınızı kaydedip bir dahaki sefere kullanır.',
         },
       ],
       tabs: ['Otomatik yanıt', 'Size ihtiyaç var'],
@@ -391,22 +350,21 @@ export const copy: Record<Lang, Copy> = {
     owner: {
       eyebrow: 'Sohbetten yönetim',
       title: 'İşletmenize bir mesaj kadar yakın.',
-      body: 'Telegram’dan talimat verin, fotoğraf gönderin, asistandan bilgi alın. Günün özetini ve önemli gelişmeleri uygulama, Telegram veya WhatsApp üzerinden takip edin.',
+      body: 'Telegram’dan talimat ve fotoğraf gönderin; bildirim ve onayları uygulama, Telegram veya WhatsApp’tan takip edin.',
       channels: [
         {
           title: 'Telegram',
-          body: 'Komutlar, fotoğraftan içerik hazırlama, asistana görev verme, sorulara yanıt ve günlük özetler.',
+          body: 'Serbest metin komutlar, fotoğraftan içerik hazırlama, asistana görev verme ve günlük özetler.',
         },
         {
           title: 'WhatsApp',
-          body: 'Günlük özetler, önemli bildirimler ve desteklenen mesajlaşma süresi içinde onay/ret butonları. Serbest metinle komut verme Telegram’da.',
+          body: 'Önemli bildirimler, özetler ve desteklenen mesajlaşma süresinde onay/ret butonları.',
         },
         {
           title: 'Web uygulaması (PWA)',
-          body: 'Gelen kutusu, içerik takvimi, müşteri listeleri ve asistan ayarları. Telefonunuzun ana ekranına ekleyip Telegram veya WhatsApp olmadan da Web Push bildirimleri alın.',
+          body: 'Gelen kutusu, içerik takvimi, müşteri listeleri ve ana ekranda Web Push bildirimleri.',
         },
       ],
-      note: 'Rutin müşteri iletişimi otomatik ilerler. Randevu değişiklikleri, yayınlama ve özel talepler gibi karar gerektiren işler size gelir. Kullanılabilir kanallar ve işlemler hesap bağlantınıza bağlıdır.',
       example: 'Örnek sohbet',
       bot: PRODUCT_NAME,
       botSub: 'Telegram · İşletme asistanınız',
@@ -440,13 +398,8 @@ export const copy: Record<Lang, Copy> = {
         },
       ],
       commandsTitle: 'Telegram’dan neler isteyebilirsiniz?',
-      commandsHint: 'Sohbette görmek için birine dokunun',
+      commandsHint: 'Sohbette görmek için dokunun',
       commands: [
-        {
-          ask: 'Bugün kaç DM geldi?',
-          answer:
-            '14 mesaj geldi. 11 konuşma otomatik yanıtlandı, 2 konuşma size iletildi; 1 mesaj yanıt bekliyor.',
-        },
         {
           ask: 'Cumartesi etkinliği için bir story hazırla.',
           answer:
@@ -463,12 +416,6 @@ export const copy: Record<Lang, Copy> = {
           action: 'Saati değiştir',
         },
         {
-          ask: 'Cumartesi artık 10:00’da açıyoruz.',
-          answer:
-            'Cumartesi açılış saatini 10:00 yapayım mı? Eski saati kullanan 1 bekleyen yanıt yeniden hazırlanacak, 1 planlı paylaşım da incelemenize alınacak.',
-          action: 'Onayla ve güncelle',
-        },
-        {
           ask: 'Son 7 günde Instagram’da durum nasıl?',
           answer: 'Son 7 günün erişim, görüntülenme ve etkileşim verilerini bağlı hesabınızdan getiriyorum.',
         },
@@ -477,8 +424,8 @@ export const copy: Record<Lang, Copy> = {
     content: {
       eyebrow: 'Paylaşımlar',
       title: 'Fikirden yayın takvimine, aynı yerde.',
-      body: 'Gönderi, Story, carousel ve Reels içeriklerinizi hazırlayın ve planlayın. Doğrulanmış fiyatlarınızdan markanıza uygun fiyat kartları oluşturun; zamanı gelen onaylı içerikler yayınlansın.',
-      note: 'Planlandı, yayınlandı demek değildir. Paylaşım gerçekten yayınlanınca haber verir, yayınlanamazsa nedenini söyler.',
+      body: 'Gönderi, Story, carousel ve Reels içeriklerinizi planlayın; doğrulanmış fiyatlarınızdan markalı fiyat kartları oluşturun.',
+      note: 'Planlanan paylaşım, Instagram yayınlandığını doğrulayana kadar “yayınlandı” sayılmaz; hata olursa nedenini bildirir.',
       example: 'Örnek',
       heading: 'Bu hafta',
       heldReason: 'Cumartesi açılış saati değiştiği için kendiliğinden beklemeye alındı.',
@@ -517,100 +464,44 @@ export const copy: Record<Lang, Copy> = {
         },
       ],
     },
-    report: {
-      title: 'Ne yaptığını sormanız yeterli.',
-      body: 'Kaç mesaj geldi, hangi konuşmalar yanıtlandı, kim size ihtiyaç duyuyor? Gerçek kayıtlardan günün özetini alın; erişim, görüntülenme ve etkileşim verilerini de takip edin.',
-      example: 'Örnek',
-      heading: 'Günün özeti',
-      asOf: '21:00 itibarıyla',
-      metrics: [
-        { label: 'Gelen mesaj', value: '14' },
-        { label: 'Gönderilen yanıt', value: '11' },
-        { label: 'Size iletilen', value: '2' },
-        { label: 'Yanıt bekleyen', value: '1' },
-        { label: 'Yayınlanan paylaşım', value: '0' },
-        { label: 'Sıradaki paylaşım', value: 'Yarın 19:00' },
-      ],
-      footerNote: 'Planlanan paylaşım, Instagram yayınlandığını doğrulayana kadar “yayınlanan” sayılmaz.',
-      highlights: [
-        {
-          title: 'Sabah özeti',
-          body: 'Gece boyunca gelen DM’leri, bekleyen onayları, asistan sorularını ve günün planlı paylaşımlarını sabah tek özetle görün.',
-        },
-        {
-          title: 'Kaçan müşteri raporu (₺)',
-          body: 'Mesai dışı gelen DM’leri ve yanıtsız konuşmaları görün; doğrulanmış fiyatlarınız üzerinden şeffaf bir ₺ etki tahminiyle takip edin.',
-        },
-      ],
-    },
     trust: {
       eyebrow: 'Kontrol ve güvenlik',
-      title: 'Kontrol sizde. Verileriniz de.',
-      body: 'Neyin otomatik olacağına siz karar verirsiniz. Her işlemin kim tarafından, ne zaman yapıldığı kayıtlıdır.',
-      controlTitle: 'Kontrol',
-      control: [
+      title: 'Kontrol sizde, verileriniz güvende.',
+      items: [
         {
-          title: 'Otomasyonun kapsamını seçin',
-          body: 'Her işlem için otomatik, bana sor veya kapalı seçeneğini belirleyin. Onayla başlayabilirsiniz; 20’den fazla temiz onay verdiğiniz uygun konular için otomasyon önerisi alırsınız.',
+          title: 'İşlem bazlı yetki',
+          body: 'Her işlemi otomatik, bana sor veya kapalı yapın; siz yazarken asistan bekler.',
         },
         {
-          title: 'İstediğiniz an devralın',
-          body: 'Müşteriyle kendiniz konuşurken asistan o konuşmada bekler. Diğer konuşmalar kendi akışında ilerler.',
+          title: 'Tek kullanımlık onay',
+          body: 'Onay tek işleme ve son metne bağlıdır; içerik değişirse düşer.',
         },
         {
-          title: 'Ekibinizle birlikte çalışın',
-          body: 'İşletme sahibi, yönetici ve personel rolleriyle görevleri paylaşın; birden fazla işletmeyi kendi çalışma alanında yönetin.',
+          title: 'Ekip ve ayrı alan',
+          body: 'Sahip, yönetici ve personel rolleriyle çalışın; her işletmenin verisi ayrı tutulur.',
         },
         {
-          title: 'Ne olduğunu görün',
-          body: 'Otomatik gönderilenler, sizin kararınızla yapılanlar ve bekleyen işler etkinlik geçmişinde bir arada.',
-        },
-      ],
-      securityTitle: 'Güvenlik',
-      security: [
-        {
-          title: 'Instagram şifreniz bize gelmez',
-          body: 'Hesap, Instagram’ın resmi giriş ekranıyla bağlanır. Bağlantıyı istediğiniz an kaldırırsınız.',
-        },
-        {
-          title: 'Onaylar tek kullanımlık',
-          body: 'Her onay bir işleme ve onun son haline bağlıdır. Metin değişirse onay geçersiz olur.',
-        },
-        {
-          title: 'İşletmeniz kendi alanında',
-          body: 'Her işletmenin verisi ayrı tutulur; başka bir işletme sizinkini göremez.',
-        },
-        {
-          title: 'Silme hakkı sizde',
-          body: 'Bağlantıyı kaldırdığınızda ilgili veriler silinir. Silme talebinizi her zaman iletebilirsiniz.',
+          title: 'Şifresiz giriş ve silme',
+          body: 'Resmi Instagram girişiyle şifresiz bağlanır; bağlantıyı kestiğinizde veriler silinir.',
         },
       ],
     },
     localPackage: {
       eyebrow: 'Yerel paket',
-      title: 'Yazılımın yanında, işletmenizin ihtiyaç duyduğu her şey.',
-      body: 'Türkçe çalışır, kurulumu birlikte yaparız, hukuki belgeleri hazırlarız. Aşağıdakilerin hepsi bugün için geçerlidir; henüz hazır olmayanı yanında açıkça belirttik.',
+      title: 'Yazılımın yanında hazır gelenler.',
       items: [
         {
-          title: 'Beş dilde müşteri iletişimi',
-          body: 'Müşterilerinizi Türkçe, İngilizce, Almanca, Rusça ve Arapça karşılayın. İşletmenizin yanıt dillerini seçin; uygulamayı Türkçe veya İngilizce kullanın.',
+          title: 'Birlikte kurulum',
+          body: 'Yaklaşık 30 dakikada birlikte kurarız: Burdur–Antalya’da yerinde, diğer şehirlerde görüntülü.',
         },
         {
-          title: 'KVKK belgeleri hazırlandı',
-          badge: 'Taslak · hukuki inceleme bekliyor',
-          body: 'Gizlilik politikası ve kullanım koşulları bu sitede ve uygulamada yer alır; veri silme sayfası uygulamada bulunur. Müşterilerinize göstereceğiniz KVKK aydınlatma metni şablonunu ve veri işleme sözleşmesi taslağını kurulumda size veririz. Belgeler henüz avukat incelemesinden geçmedi; kendi unvanınızla yayınlamadan önce kendi avukatınıza da onaylatmanızı öneririz.',
+          title: 'Sabit ₺ abonelik ve fatura',
+          body: 'Deneme sonrası Türkiye’de sabit ₺ (+ KDV), yurt dışında $ (+ vergi); fatura Dodo Payments’tan.',
         },
         {
-          title: 'Kartla ödeme ve fatura',
-          body: '14 günlük deneme ücretsizdir; kart bilgisi istemez ve kendiliğinden ücretlendirme yoktur. Aboneliğe geçtiğinizde ödemeler kartla alınır: Türkiye’de sabit Türk lirası (₺ + KDV), diğer ülkelerde ABD doları ($ + vergi) uygulanır ve faturanız yetkili satıcı (Merchant of Record) olarak Dodo Payments tarafından düzenlenir.',
-        },
-        {
-          title: 'Yerinde ya da görüntülü kurulum',
-          body: 'İlk kurulumu birlikte yaparız: yerinde (şimdilik Burdur ve Antalya çevresinde) ya da görüntülü görüşmeyle, yaklaşık 30 dakikada. Fiyat ve saatlerinizi birlikte girer, gerçek müşteri sorularıyla deneriz.',
-        },
-        {
-          title: 'Fiyatı uydurmaz',
-          body: 'Yanıttaki fiyat, saat, tarih ve telefon gibi değerler yalnızca sizin doğruladığınız bilgi kartlarından gelir. Kartlarda olmayan bir değer içeren taslak müşteriye gönderilmez, konuşma size kalır. Uygulamada her değerin hangi karttan ve hangi tarihte doğrulandığı görünür; günlük özet “gönderilen doğrulanmamış değer” sayısını da gösterir. Bilgi kartlarının doğru ve güncel olması sizin sorumluluğunuzdadır.',
+          title: 'KVKK şablonları',
+          badge: 'Taslak',
+          body: 'Kurulumda aydınlatma metni ve veri işleme taslaklarını veririz; yayınlamadan önce avukatınıza onaylatın.',
         },
       ],
       legalLabel: 'Yasal belgeler',
@@ -626,79 +517,40 @@ export const copy: Record<Lang, Copy> = {
     faq: {
       eyebrow: 'Sorular',
       title: 'Sık sorulanlar',
-      body: 'Cevabını bulamadığınız bir şey varsa pilot formuna yazın, size e-postayla dönelim.',
+      body: 'Başka bir sorunuz varsa pilot formundan yazabilirsiniz.',
       items: [
         {
           q: 'Her mesajı tek tek onaylamam gerekiyor mu?',
-          a: 'Hayır. Dilerseniz onayla başlayabilirsiniz; saat, adres veya hizmet gibi uygun bir konuda 20’den fazla yanıtı değiştirmeden onayladığınızda Pivoris o konuyu otomatiğe almayı önerir. Özel teklifler, randevu değişiklikleri, sesli mesaj yanıtları, müşteri fotoğrafları ve hassas konular ayrı değerlendirilir.',
-        },
-        {
-          q: 'Telegram ile WhatsApp arasında ne fark var?',
-          a: 'Telegram’dan komut verebilir, fotoğraf gönderebilir, içerik hazırlatabilir, asistanın sorularını yanıtlayabilir ve rapor sorabilirsiniz. WhatsApp günlük özetler ve bildirimler içindir; desteklenen mesajlaşma süresi içinde onay/ret butonları da sunar. WhatsApp’ta serbest metinle asistana komut verilmez.',
+          a: 'Hayır. Dilerseniz onayla başlayabilirsiniz; uygun bir konuda 20’den fazla yanıtı değiştirmeden onayladığınızda Pivoris otomatiğe almayı önerir. Özel teklifler, takvim işlemleri, sesli mesaj yanıtları ve fotoğraflar her zaman onayınıza sunulur.',
         },
         {
           q: 'Gönderi yorumlarıyla da ilgileniyor mu?',
-          a: 'Evet. Hesabın gerekli izinleri ve otomasyon ayarları uygunsa rutin yorumlara yanıt verebilir ve uygun yorumlara özel mesaj gönderebilir. Fiyat bilgileri herkese açık yorumda paylaşılmaz; uygun durumda özel yanıta taşınır. Kullanım, Instagram’ın mesajlaşma ve izin sınırları içindedir.',
-        },
-        {
-          q: 'Hangi dillerde müşterilere yanıt veriyor?',
-          a: 'Türkçe, İngilizce, Almanca, Rusça ve Arapça müşteri yanıtlarını destekler. İşletmeniz için kullanacağınız dilleri seçersiniz. Uygulamanın arayüzü Türkçe ve İngilizcedir. Dilin belirsiz olduğu mesajlar size yönlendirilir.',
-        },
-        {
-          q: 'Instagram şifremi vermem gerekiyor mu?',
-          a: 'Hayır. Hesabınızı Instagram’ın resmi giriş ekranıyla bağlarsınız. Şifreniz Pivoris’e gelmez; bağlantıyı uygulamadan kaldırabilirsiniz.',
+          a: 'Evet. İzinler uygunsa rutin yorumları yanıtlar ve fiyat sorularını herkese açık yazmak yerine özel mesaja taşır.',
         },
         {
           q: 'Randevu ve takip mesajları nasıl çalışıyor?',
-          a: 'Bağlı takvim üzerinden müsaitlik kontrol edilebilir; randevu oluşturma, değiştirme ve iptal talepleri hazırlanır. Mevcut pilotta takvim değişiklikleri sizin kararınızla yapılır. İsteğe bağlı takip mesajı, uygun konuşmalarda bir kez taslak olarak hazırlanır ve mesajlaşma süresi içinde onayınızla gönderilir.',
+          a: 'Bağlı takvimde müsaitlik kontrol edilir; randevu oluşturma, değiştirme ve iptal talepleri kararınızla işlenir. Uygun konuşmalarda tek seferlik takip taslağı hazırlanır.',
         },
         {
           q: 'Asistanı müşteriye açmadan deneyebilir miyim?',
-          a: 'Evet. Test sohbetinde işletmenizin bilgileri ve mevcut asistan ayarlarıyla örnek müşteri soruları deneyebilirsiniz. Gerçek müşteriye mesaj gönderilmez, randevu oluşturulmaz veya içerik yayınlanmaz.',
-        },
-        {
-          q: 'Kurulumu kendim yapabilir miyim?',
-          a: 'Evet. İşletme türünüzü seçip web sitenizden, Instagram profilinizden veya yapıştırdığınız metinden bilgi önerileri alabilirsiniz. Bilgileri doğrulayıp otomasyonu seçersiniz. Pilot süresince kurulumu birlikte de yapıyoruz.',
+          a: 'Evet. Uygulamadaki test sohbetinde gerçek müşteriye mesaj göndermeden kendi bilgilerinizle asistanı deneyebilirsiniz.',
         },
         {
           q: 'Pilot bitince ne olacak?',
-          a: 'Deneme süresi 14 gün ücretsizdir; kart bilgisi istemiyoruz ve kendiliğinden ücretlendirme yoktur. Devam etmek isterseniz uygulama içinden Dodo Payments güvencesiyle kartla abone olabilirsiniz; pilot işletmelere özel aylık kurucu paketi sunuyoruz.',
+          a: '14 günlük deneme ücretsizdir ve kendiliğinden ücretlendirme olmaz. Devam etmek isterseniz Dodo Payments güvencesiyle kartla abone olabilirsiniz; pilot işletmelere özel kurucu paketi sunulur.',
         },
       ],
     },
     pilot: {
       eyebrow: 'Pilot programı',
       title: 'İşletmenize daha çok zaman ayırın.',
-      body: 'Rutin soruların otomatik yanıtlandığı, içerik ve müşteri takibinin tek yerde toplandığı bir iş gününü 14 gün ücretsiz deneyin. Instagram’ı aktif kullanan 10–15 yerel işletmeyle başlıyoruz.',
-      expectations: [
-        {
-          badge: '30 dakika',
-          title: 'Kurulumu birlikte yapıyoruz',
-          detail:
-            'Yerinde ya da görüntülü; fiyat ve saatlerinizi birlikte girip 5 gerçek müşteri sorusuyla deneriz.',
-        },
-        {
-          badge: '14 gün ücretsiz',
-          title: 'Ücret ve kart bilgisi yok',
-          detail:
-            'Kendi müşterilerinizle, gerçek iş akışınızda deneyin. Memnun kalmazsanız bağlantıyı kaldırın.',
-        },
-        {
-          badge: 'Birebir destek',
-          title: 'Kurucu ekiple doğrudan çalışırsınız',
-          detail: 'Çağrı merkezi değil; işletmenizi tanıyan, doğrudan ulaşabileceğiniz küçük bir ekip.',
-        },
-        {
-          badge: 'Resmi bağlantı',
-          title: 'Şifreniz sizde kalır',
-          detail: 'Instagram’ın resmi giriş ekranı. Bağlantıyı kestiğiniz an erişim durur.',
-        },
-      ],
+      body: 'Instagram’ı aktif kullanan 10–15 yerel işletmeyle başlıyoruz; gerçek iş akışınızda 14 gün ücretsiz deneyin.',
+      highlights: ['14 gün ücretsiz · kart yok', '30 dk birlikte kurulum', 'Kurucu ekiple birebir destek'],
       nextStepsTitle: 'Başvurudan sonra',
       nextSteps: [
-        { title: '24 saat içinde', body: 'Size e-postayla döner, kısa bir görüşme planlarız.' },
-        { title: 'Uygun bir günde', body: 'Kurulumu 30 dakikada birlikte tamamlarız.' },
-        { title: 'Sonrasında', body: 'Asistanınız rutin soruları karşılar, günün özeti telefonunuza gelir.' },
+        { title: '24 saat içinde', body: 'E-postayla ulaşıp kısa bir görüşme planlarız.' },
+        { title: 'Kurulumda', body: '30 dakikada bilgileri girip birlikte deneriz.' },
+        { title: 'Sonrasında', body: 'Rutin sorular yanıtlanır, özetler telefonunuza gelir.' },
       ],
       whatsappDirectLabel: 'Form doldurmak istemiyor musunuz? Bize WhatsApp’tan yazın',
       whatsappPrefill: `Merhaba, ${PRODUCT_NAME} pilot programı hakkında bilgi almak istiyorum.`,
@@ -832,33 +684,10 @@ export const copy: Record<Lang, Copy> = {
         'Service businesses',
       ],
     },
-    how: {
-      eyebrow: 'How it works',
-      title: 'Teach it your business. Delegate the routine.',
-      body: 'Set up once and let your assistant handle customer questions. Manage it through chat and see what happened at the end of the day.',
-      steps: [
-        {
-          title: 'Introduce your business',
-          body: 'Start with your website, Instagram profile or price list. Verify the details your assistant will use.',
-        },
-        {
-          title: 'Choose your automation',
-          body: 'Start with approval or enable automatic routine DM and comment replies. After 20+ clean approvals on an eligible topic, Pivoris suggests turning it automatic.',
-        },
-        {
-          title: 'Let your assistant work',
-          body: 'It answers with current details, keeps conversation context and asks you when information is missing.',
-        },
-        {
-          title: 'Stay in touch through chat',
-          body: 'Give tasks on Telegram. Get morning briefings, daily summaries and important updates via the app (Web Push), Telegram or WhatsApp.',
-        },
-      ],
-    },
     knowledge: {
       eyebrow: 'Source of truth',
       title: 'Teach it once. Keep every reply current.',
-      body: 'Import suggested details from your website and Instagram profile, or paste a price message you already use. Verified prices, hours and services become the shared source for replies and content.',
+      body: 'Start from your website, Instagram profile or a pasted price message; verified details power both replies and content.',
       pasteLabel: 'The text you paste',
       pasteSample:
         'Reformer Pilates Studio · Weekdays 08:00–21:00 · Monthly membership (2x/week) $180. Your first trial class is free. Address: Bahçelievler Mah. No: 12',
@@ -881,19 +710,19 @@ export const copy: Record<Lang, Copy> = {
     demo: {
       eyebrow: 'Automatic customer conversations',
       title: 'Question received. Reply sent. Your day continues.',
-      body: 'For routine questions, it goes beyond drafting and sends the reply with the automation you enable. Prices and hours come from your verified records.',
+      body: 'Answers routine enquiries directly from verified records, and never guesses when details are missing.',
       points: [
         {
           title: 'Automatic replies to routine questions',
-          body: 'Greetings, hours, your location, services and eligible standard pricing enquiries are answered automatically.',
+          body: 'Hours, location, services and standard pricing enquiries are answered automatically.',
         },
         {
-          title: 'Your business details in every answer',
-          body: 'A price has a traceable source. Update a fact and future replies use the latest version.',
+          title: 'Traceable business facts',
+          body: 'Every value shows which fact card it came from and when it was verified.',
         },
         {
-          title: 'Brings you in when needed',
-          body: 'Missing information or a special request? It asks you. You do not have to write every routine reply.',
+          title: 'Stops and asks when unsure',
+          body: 'Missing info or a special request? It asks you, and learns your answer for next time.',
         },
       ],
       tabs: ['Automatic reply', 'Needs your input'],
@@ -928,22 +757,21 @@ export const copy: Record<Lang, Copy> = {
     owner: {
       eyebrow: 'Manage through chat',
       title: 'Your business, a message away.',
-      body: 'Give instructions on Telegram, send a photo or ask your assistant a question. Follow daily summaries and important updates in the app, Telegram or WhatsApp.',
+      body: 'Send instructions and photos on Telegram; follow notifications and approvals in the app, Telegram or WhatsApp.',
       channels: [
         {
           title: 'Telegram',
-          body: 'Commands, photo-to-content, assistant tasks, answers to owner questions and daily summaries.',
+          body: 'Free-text commands, photo-to-content, assistant tasks and daily summaries.',
         },
         {
           title: 'WhatsApp',
-          body: 'Daily summaries, important notifications and approve/reject buttons within the supported messaging window. Free-text commands are available on Telegram.',
+          body: 'Important alerts, summaries and approve/reject buttons within the messaging window.',
         },
         {
           title: 'Web app (PWA)',
-          body: 'Your inbox, content calendar, customer lists and assistant settings. Add it to your phone’s home screen and receive Web Push notifications even without Telegram or WhatsApp.',
+          body: 'Inbox, content calendar, customer lists and home-screen Web Push notifications.',
         },
       ],
-      note: 'Routine customer conversations run automatically. Decisions such as calendar changes, publication and special requests come to you. Available channels and actions depend on your connected account.',
       example: 'Example chat',
       bot: PRODUCT_NAME,
       botSub: 'Telegram · Your business assistant',
@@ -977,13 +805,8 @@ export const copy: Record<Lang, Copy> = {
         },
       ],
       commandsTitle: 'What can you ask on Telegram?',
-      commandsHint: 'Tap one to see it in the chat',
+      commandsHint: 'Tap to preview',
       commands: [
-        {
-          ask: 'How many DMs came in today?',
-          answer:
-            '14 messages received. 11 conversations answered automatically, 2 passed to you and 1 message waiting for a reply.',
-        },
         {
           ask: 'Prepare a story for Saturday’s event.',
           answer: 'I’m preparing a Story draft using your business details. You can review it in Content.',
@@ -999,11 +822,6 @@ export const copy: Record<Lang, Copy> = {
           action: 'Change time',
         },
         {
-          ask: 'We open at 10:00 on Saturdays now.',
-          answer: 'Shall I set Saturday opening to 10:00? 1 pending reply using the old time will be redrafted and 1 scheduled post held for your review.',
-          action: 'Approve & update',
-        },
-        {
           ask: 'How did Instagram do over the last 7 days?',
           answer:
             'I’m retrieving reach, views and interactions for the last 7 days from your connected account.',
@@ -1013,8 +831,8 @@ export const copy: Record<Lang, Copy> = {
     content: {
       eyebrow: 'Posts',
       title: 'From idea to publishing calendar.',
-      body: 'Prepare and schedule feed posts, Stories, carousels and Reels. Create branded price cards from verified facts. Approved content publishes when its scheduled time arrives.',
-      note: 'Scheduled does not mean published. You hear when a post actually goes out, and if it fails, you hear why.',
+      body: 'Plan feed posts, Stories, carousels and Reels, and generate branded price cards from verified facts.',
+      note: 'A scheduled post is only counted as published once Instagram confirms it went live; if it fails, you hear why.',
       example: 'Example',
       heading: 'This week',
       heldReason: 'Put on hold automatically because Saturday opening time changed.',
@@ -1053,100 +871,44 @@ export const copy: Record<Lang, Copy> = {
         },
       ],
     },
-    report: {
-      title: 'Just ask what happened.',
-      body: 'How many messages arrived, which conversations got answers and who needs you? Get a summary from recorded activity, and follow reach, views and interactions too.',
-      example: 'Example',
-      heading: 'Daily summary',
-      asOf: 'As of 21:00',
-      metrics: [
-        { label: 'Messages received', value: '14' },
-        { label: 'Replies sent', value: '11' },
-        { label: 'Passed to you', value: '2' },
-        { label: 'Awaiting reply', value: '1' },
-        { label: 'Posts published', value: '0' },
-        { label: 'Next post', value: 'Tomorrow 19:00' },
-      ],
-      footerNote: 'A scheduled post is not counted as published until Instagram confirms it went live.',
-      highlights: [
-        {
-          title: 'Overnight morning briefing',
-          body: 'Wake up to a single summary of overnight DMs, pending approvals, assistant questions and today’s scheduled posts.',
-        },
-        {
-          title: 'Missed-customer report ($)',
-          body: 'See after-hours DMs and unanswered conversations alongside a transparent $ revenue estimate calculated from your verified prices.',
-        },
-      ],
-    },
     trust: {
       eyebrow: 'Control and security',
-      title: 'You stay in control. So does your data.',
-      body: 'You decide what runs automatically. Every action is recorded with who did it and when.',
-      controlTitle: 'Control',
-      control: [
+      title: 'You stay in control, and your data stays yours.',
+      items: [
         {
-          title: 'Choose what runs automatically',
-          body: 'Set each action to automatic, ask me or off. You can start with approval—after 20+ clean approvals on an eligible topic, Pivoris suggests switching it to automatic.',
-        },
-        {
-          title: 'Step in at any time',
-          body: 'Your assistant waits while you speak to a customer yourself. Other conversations continue independently.',
-        },
-        {
-          title: 'Work with your team',
-          body: 'Share work through owner, manager and staff roles. Keep each business in its own workspace.',
-        },
-        {
-          title: 'See what happened',
-          body: 'Automatic sends, actions you decided and work still waiting appear together in the activity history.',
-        },
-      ],
-      securityTitle: 'Security',
-      security: [
-        {
-          title: 'Your Instagram password never reaches us',
-          body: 'Your account connects through Instagram’s official login. Disconnect whenever you like.',
+          title: 'Per-action control',
+          body: 'Set each action to automatic, ask me or off; while you reply, the assistant pauses.',
         },
         {
           title: 'Single-use approvals',
-          body: 'Each approval is tied to one action and its exact final version. If the text changes, the approval no longer counts.',
+          body: 'Each approval binds to one action and its final text—if edited, it expires.',
         },
         {
-          title: 'Your business, its own space',
-          body: 'Each business’s data is kept separate; no other business can see yours.',
+          title: 'Team roles & isolation',
+          body: 'Share work across owner, manager and staff roles with isolated business data.',
         },
         {
-          title: 'You can have it deleted',
-          body: 'When you disconnect, the related data is deleted. You can ask for deletion at any time.',
+          title: 'Official login & deletion',
+          body: 'Connects via official Instagram login without your password; disconnecting deletes data.',
         },
       ],
     },
     localPackage: {
       eyebrow: 'Local package',
-      title: 'Beyond the software, what a local business needs.',
-      body: 'It works in Turkish, we set it up with you, and the legal documents are prepared. Everything below is true today; what is not ready yet is marked next to it.',
+      title: 'Included alongside the software.',
       items: [
         {
-          title: 'Customer conversations in five languages',
-          body: 'Welcome customers in Turkish, English, German, Russian and Arabic. Choose your reply languages and use the app in Turkish or English.',
+          title: 'Assisted setup',
+          body: 'Set up together in ~30 minutes—in person around Burdur–Antalya, or by video elsewhere.',
         },
         {
-          title: 'KVKK documents prepared',
-          badge: 'Draft · awaiting legal review',
-          body: 'The privacy policy and terms of use are available on this site and in the app; a data-deletion page is in the app. We hand you the KVKK information-notice template for your customers and a draft data processing agreement during setup. They have not been through a lawyer’s review yet; before you publish them under your company name, we recommend your own lawyer approves them.',
+          title: 'Fixed ₺ billing & invoices',
+          body: 'After the trial, pay in fixed ₺ (+ VAT) in Türkiye or $ (+ tax) elsewhere via Dodo Payments.',
         },
         {
-          title: 'Card payment and invoices',
-          body: 'The 14-day trial is free, requires no card, and never charges automatically. When you subscribe, payments are processed by card—in fixed Turkish lira (₺ + VAT) in Türkiye and US dollars ($ + tax) elsewhere—with invoices issued by Dodo Payments as Merchant of Record.',
-        },
-        {
-          title: 'Set up in person or by video',
-          body: 'We do the first setup together: in person (for now around Burdur and Antalya) or on a video call, in about 30 minutes. We enter your prices and hours together and try it with real customer questions.',
-        },
-        {
-          title: 'No made-up prices',
-          body: 'Prices, hours, dates and phone numbers in a reply come only from the business facts you have verified. A draft that contains a value that is not in your facts is not sent; the conversation is left to you. The app shows which fact each value came from and when it was verified, and the daily summary shows how many unverified values were sent. Keeping your facts correct and up to date is your responsibility.',
+          title: 'KVKK templates',
+          badge: 'Draft',
+          body: 'Includes draft customer-notice and data-processing templates; review with counsel before publishing.',
         },
       ],
       legalLabel: 'Legal documents',
@@ -1161,78 +923,40 @@ export const copy: Record<Lang, Copy> = {
     faq: {
       eyebrow: 'Questions',
       title: 'Frequently asked',
-      body: 'Something not covered here? Write it in the pilot form and we will email you.',
+      body: 'Anything else? Add a note in the pilot form.',
       items: [
         {
           q: 'Do I need to approve every message?',
-          a: 'No. You can start with approval—once you approve 20+ replies cleanly on an eligible topic such as hours, location or services, Pivoris suggests turning it automatic. Custom offers, calendar changes, voice-note replies, customer photos and sensitive topics remain separate.',
-        },
-        {
-          q: 'How are Telegram and WhatsApp different?',
-          a: 'Telegram supports commands, photo uploads, content requests, answers to assistant questions and report queries. WhatsApp provides daily summaries and notifications, plus approve/reject buttons within the supported messaging window. WhatsApp does not accept free-text assistant commands.',
+          a: 'No. Start with approval if you like—after 20+ clean approvals on an eligible topic, Pivoris suggests making it automatic. Custom offers, calendar changes, voice-note replies and photos always ask you.',
         },
         {
           q: 'Does it handle post comments too?',
-          a: 'Yes. With the required account permissions and automation settings, it can answer routine comments and send eligible private replies to commenters. Prices are not disclosed in public comments; eligible enquiries move to private replies. Instagram permissions and messaging limits still apply.',
-        },
-        {
-          q: 'Which languages can customers use?',
-          a: 'Customer replies support Turkish, English, German, Russian and Arabic. Choose which languages to enable for your business. The app interface is Turkish and English. Messages with uncertain language are passed to you.',
-        },
-        {
-          q: 'Do I need to share my Instagram password?',
-          a: 'No. Connect through Instagram’s official sign-in screen. Your password never reaches Pivoris, and you can disconnect in the app.',
+          a: 'Yes. With the required permissions, it answers routine comments and moves pricing questions into private replies rather than posting prices publicly.',
         },
         {
           q: 'How do bookings and follow-ups work?',
-          a: 'A connected calendar can be checked for availability and booking, rescheduling and cancellation requests can be prepared. Calendar changes require your decision in the current pilot. Optional follow-ups create one draft for eligible conversations, sent with your approval within the messaging window.',
+          a: 'Checks availability on a connected calendar and prepares booking, reschedule or cancellation requests for your decision. Optional follow-ups prepare a single draft.',
         },
         {
           q: 'Can I try the assistant before using it with customers?',
-          a: 'Yes. Use the test chat to try example questions with your business details and current assistant settings. It sends no real customer messages, creates no appointments and publishes no content.',
-        },
-        {
-          q: 'Can I set it up myself?',
-          a: 'Yes. Choose your business type and import suggested details from your website, Instagram profile or pasted text. Verify the details and choose your automation. Assisted setup is also available during the pilot.',
+          a: 'Yes. The built-in test chat lets you try real questions with your business details without messaging customers.',
         },
         {
           q: 'What happens after the pilot?',
-          a: 'The trial is free for 14 days, with no card required and no automatic charges. When you are ready to continue, you can subscribe by card in the app via Dodo Payments; eligible pilot businesses receive a dedicated monthly founder plan.',
+          a: 'The 14-day trial is free with no automatic charges. Subscribe by card via Dodo Payments whenever ready, with a dedicated monthly founder plan for pilot businesses.',
         },
       ],
     },
     pilot: {
       eyebrow: 'Pilot programme',
       title: 'Make more time for your business.',
-      body: 'Try a working day with automatic routine replies, content and customer follow-up in one place, free for 14 days. We are starting with 10–15 local businesses active on Instagram.',
-      expectations: [
-        {
-          badge: '30 minutes',
-          title: 'We set it up together',
-          detail:
-            'In person or on a video call, we enter your prices and hours and try 5 real customer questions.',
-        },
-        {
-          badge: 'Free for 14 days',
-          title: 'No fee, no card',
-          detail: 'Try it with your own customers in your real workflow. Not for you? Disconnect.',
-        },
-        {
-          badge: 'Direct support',
-          title: 'You work with the founding team',
-          detail: 'No ticket queue; a small team that knows your business and that you can reach directly.',
-        },
-        {
-          badge: 'Official login',
-          title: 'Your password stays yours',
-          detail: 'Instagram’s official login screen. Disconnect and access stops immediately.',
-        },
-      ],
+      body: 'Starting with 10–15 local businesses active on Instagram—try it in your real workflow, free for 14 days.',
+      highlights: ['Free for 14 days · no card', '30-minute assisted setup', 'Direct founder support'],
       nextStepsTitle: 'After you apply',
       nextSteps: [
-        { title: 'Within 24 hours', body: 'We email you to set up a short call.' },
-        { title: 'On a day that suits you', body: 'We finish the 30-minute setup together.' },
-        { title: 'From then on', body: 'Your assistant handles routine questions and sends your daily summary.' },
+        { title: 'Within 24 hours', body: 'We email you to schedule a short call.' },
+        { title: 'At setup', body: 'We enter your details and test together in 30 minutes.' },
+        { title: 'From then on', body: 'Routine questions get answered; summaries come to you.' },
       ],
       whatsappDirectLabel: 'Prefer not to fill in a form? Message us on WhatsApp',
       whatsappPrefill: `Hi, I would like to learn more about the ${PRODUCT_NAME} pilot programme.`,

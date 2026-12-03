@@ -74,7 +74,7 @@ export function OwnerChat({
 
   return (
     <PhoneFrame label={t.example} clock="09:15">
-      <div className="flex h-[36rem] flex-col">
+      <div className="flex h-[28rem] flex-col">
         <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
           <Brand variant="monogram" size="sm" />
           <div className="flex min-w-0 flex-col leading-tight">

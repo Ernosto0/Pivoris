@@ -15,8 +15,8 @@ const calcCopy = {
     monthlyLabel: 'Aylık potansiyel kayıp (tahmini)',
     yearlyLabel: 'Yıllık etki',
     formulaNote:
-      'Örnek hesap: Haftalık geç yanıtlanan DM × 4,3 hafta × ortalama tutar × %20 dönüşüm varsayımı. Uygulamada bu rapor kendi doğrulanmış fiyatlarınızdan gerçek verilerle üretilir.',
-    cta: '30 gün ücretsiz deneyin',
+      'Örnek hesap: Haftalık geç yanıtlanan DM × 4,3 hafta × ortalama tutar × %20 dönüşüm varsayımı. Uygulamada kendi doğrulanmış fiyatlarınızla hesaplanır.',
+    cta: '14 gün ücretsiz deneyin',
   },
   en: {
     eyebrow: 'Missed-customer impact',
@@ -28,8 +28,8 @@ const calcCopy = {
     monthlyLabel: 'Estimated monthly revenue at risk',
     yearlyLabel: 'Annualised impact',
     formulaNote:
-      'Illustrative estimate: Weekly slow-reply DMs × 4.3 weeks × average value × an assumed 20% conversion rate. Inside the app, this report is calculated from your real logged inbox and verified prices.',
-    cta: 'Start 30-day free pilot',
+      'Illustrative estimate: Weekly slow-reply DMs × 4.3 weeks × average value × an assumed 20% conversion rate. Inside the app, it uses your verified prices.',
+    cta: 'Start 14-day free pilot',
   },
 } as const
 
@@ -56,7 +56,7 @@ export function MissedRevenueCalculator({ lang, scenario }: { lang: Lang; scenar
     isTr ? `${n.toLocaleString('tr-TR')} ₺` : `$${n.toLocaleString('en-US')}`
 
   return (
-    <section className="band-glow bg-band py-20 text-band-text md:py-24">
+    <section className="band-glow bg-band py-14 text-band-text md:py-20">
       <div className="gutter mx-auto max-w-[86rem]">
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-16">
           <div>

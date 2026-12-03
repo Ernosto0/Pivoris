@@ -103,7 +103,7 @@ export function DominoSandbox({
   }
 
   return (
-    <section id="zincir" className="relative overflow-hidden border-y border-border bg-surface py-20 md:py-28">
+    <section id="zincir" className="relative overflow-hidden border-y border-border bg-surface py-14 md:py-20">
       <div className="gutter mx-auto max-w-[86rem]">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <header className="max-w-[44rem]">
