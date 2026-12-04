@@ -114,6 +114,14 @@ describe("workspace navigation scope", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${other}/inbox`));
     expect(router.state.location.search).toBe("?attention=needs_human");
   });
+  it("names the desktop brand link after the product and the workspace it shows", async () => {
+    mockApi(routes());
+    renderApp(`${base}/more`);
+    await screen.findByRole("heading", { name: "Daha fazla" });
+    const { name } = workspace(WS_GOLKENT);
+    const link = within(screen.getByTestId("desktop-sidebar")).getByRole("link", { name: label => label.startsWith("Pivoris") && label.includes(name) });
+    expect(link).toHaveAttribute("href", base);
+  });
   it("clears the shell when the current membership is removed", async () => {
     let revoked = false;
     mockApi({ ...routes(), "GET /api/v1/auth/me": () => json({ ...ME, memberships: revoked ? [] : ME.memberships }) });
