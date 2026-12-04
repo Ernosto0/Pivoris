@@ -262,8 +262,15 @@ def test_every_supported_type_is_delivered_with_its_template_text(
         "replies_sent": 2,
         "pending_approvals": 1,
     }
+    briefing = {
+        "customers_talked": 4,
+        "questions_answered": 3,
+        "booking_enquiries": 2,
+        "pending_approvals": 1,
+    }
+    params = {"report.daily_ready": summary, "report.morning_briefing_ready": briefing}
     for kind in sorted(WHATSAPP_TYPES):
-        notify(env, kind, params=summary if kind == "report.daily_ready" else None)
+        notify(env, kind, params=params.get(kind))
     work(env, factory)
     assert {d.status for d in deliveries(env)} == {"delivered"}
     assert len(cloud.requests) == len(WHATSAPP_TYPES)
@@ -271,7 +278,8 @@ def test_every_supported_type_is_delivered_with_its_template_text(
     locale = env.owner.user.ui_locale
     for kind in WHATSAPP_TYPES:
         template = templates.BY_TYPE[kind]
-        values = templates.variable_values(template, summary, locale) or []
+        values = templates.variable_values(template, params.get(kind, {}), locale)
+        assert values is not None
         assert template.render(locale, values) in sent
 
 

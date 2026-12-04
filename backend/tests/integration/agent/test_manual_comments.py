@@ -125,8 +125,9 @@ def test_agent_metrics_count_verified_effects_from_ledger(session_factory, clock
     from app.operations.public_comments import execute as execute_agent
     from app.reporting.metrics import compute_metrics
 
-    world, ctx, target = ready(session_factory, clock, "hide", mode)
-    proposed = propose(session_factory, clock, ctx, target, "hide")
+    effect = "reply" if mode == "automatic" else "hide"
+    world, ctx, target = ready(session_factory, clock, effect, mode)
+    proposed = propose(session_factory, clock, ctx, target, effect)
     if mode == "ask":
         with session_factory() as db:
             approval = db.get(Approval, uuid.UUID(proposed["approval_id"]))

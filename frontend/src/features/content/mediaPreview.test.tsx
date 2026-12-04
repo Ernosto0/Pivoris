@@ -24,11 +24,17 @@ it("fetches only the JPEG thumbnail for a video asset in ContentMedia", async ()
   const base = `/api/v1/workspaces/${WS_GOLKENT}/media`;
   const requests = mockApi({
     [`GET ${base}/video`]: () => json(mediaAsset({ id: "video", kind: "video", thumbnail_media_asset_id: "thumb", duration_ms: 10000 })),
-    [`GET ${base}/thumb/content`]: () => new Response(new Blob(["jpeg"], { type: "image/jpeg" }), { headers: { "content-type": "image/jpeg" } }),
+    [`GET ${base}/thumb/content`]: () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { headers: { "content-type": "image/jpeg" } }),
   });
-  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:thumbnail"), revokeObjectURL: vi.fn() }));
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = vi.fn(() => "blob:thumbnail");
+    static revokeObjectURL = vi.fn();
+  });
   const { container } = render(<I18nextProvider i18n={i18n}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CurrentWorkspaceContext.Provider value={{ workspace: workspace(WS_GOLKENT), role: "owner" }}><ContentMedia item={contentItem({ media_asset_id: "video" })} /></CurrentWorkspaceContext.Provider></QueryClientProvider></I18nextProvider>);
-  await waitFor(() => expect(requests.some(r => r.path === `${base}/thumb/content`)).toBe(true));
-  expect(requests.some(r => r.path === `${base}/video/content`)).toBe(false);
-  await waitFor(() => expect(container.querySelector("img")).toHaveAttribute("src", "blob:thumbnail"));
+  await waitFor(
+    () => expect(container.querySelector("img")).toHaveAttribute("src", "blob:thumbnail"),
+    { timeout: 3000 },
+  );
+  expect(requests.filter(r => r.path.endsWith("/content")).map(r => r.path))
+    .toEqual([`${base}/thumb/content`]);
 });

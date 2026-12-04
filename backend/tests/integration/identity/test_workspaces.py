@@ -48,6 +48,8 @@ def test_create_workspace_makes_the_creator_the_owner(
     assert body["reply_languages"] == ["tr"]
     assert body["settings"] == {
         "automation_reviewed_at": None,
+        "morning_briefing_enabled": True,
+        "morning_briefing_hour": 9,
         "disclosure_enabled": True,
         "disclosure_text": {"tr": "", "en": "", "ru": "", "de": "", "ar": ""},
         "daily_report_hour": 20,

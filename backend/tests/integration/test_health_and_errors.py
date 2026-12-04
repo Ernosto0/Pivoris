@@ -69,6 +69,7 @@ def test_meta_exposes_only_public_configuration(client: TestClient) -> None:
         "supported_locales",
         "instagram_providers",
         "calendar_providers",
+        "billing_enabled",
         "mock_requires_demo_workspace",
     }
     assert body["supported_locales"] == ["tr", "en"]

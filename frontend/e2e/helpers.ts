@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 export const DEMO_PASSWORD = process.env.E2E_DEMO_PASSWORD ?? "demo-password";
 export const API = `http://localhost:${process.env.E2E_API_PORT ?? "8000"}`;
@@ -49,6 +49,15 @@ export async function loginViaUi(page: Page, email: string, password = DEMO_PASS
   await page.getByLabel(/E-posta|Email/).fill(email);
   await page.getByLabel(/Parola|Password/).fill(password);
   await page.getByRole("button", { name: /Giriş yap|Sign in/ }).click();
+}
+
+export async function activate(control: Locator) {
+  await control.scrollIntoViewIfNeeded();
+  if (test.info().project.use.hasTouch) {
+    await control.tap();
+  } else {
+    await control.click();
+  }
 }
 
 /**
@@ -112,7 +121,7 @@ export function reseedDemo(): void {
  */
 export function settleSeededExpiry(): void {
   const backendDir = fileURLToPath(new URL("../../backend", import.meta.url));
-  execFileSync("uv", ["run", "python", "-c", [
+  execFileSync("uv", ["run", "python", "-X", "utf8", "-c", [
     "from app.core.clock import SystemClock",
     "from app.core.db import get_session_factory",
     "from app.handlers import load_handlers",
@@ -126,7 +135,7 @@ export function settleSeededExpiry(): void {
 export async function signInToWorkspace(page: Page, email: string, workspaceName: RegExp) {
   await page.goto("/login");
   await loginViaUi(page, email);
-  await page.getByRole("link", { name: workspaceName }).click();
+  await activate(page.getByRole("link", { name: workspaceName }));
   await expect(page.getByRole("heading", { name: /^(Merhaba|Hello), /, level: 1 })).toBeVisible();
 }
 
@@ -191,7 +200,7 @@ export async function runDueJobs(request: APIRequestContext, csrf: string): Prom
  */
 export function runJobsAt(instant: string): void {
   const backendDir = fileURLToPath(new URL("../../backend", import.meta.url));
-  execFileSync("uv", ["run", "python", "-c", [
+  execFileSync("uv", ["run", "python", "-X", "utf8", "-c", [
     "import sys",
     "from datetime import datetime",
     "from app.core.clock import FrozenClock",
@@ -329,6 +338,7 @@ export async function useLegacyReplyWorkflow(
   request: APIRequestContext,
   csrf: string,
   workspaceId: string,
+  approvalTopics: string[] = [],
 ) {
   const prefix = `${API}/api/v1/workspaces/${workspaceId}`;
   const accounts = await request.get(`${prefix}/social-accounts`);
@@ -343,17 +353,24 @@ export async function useLegacyReplyWorkflow(
   const agent = await request.get(path);
   expect(agent.ok()).toBe(true);
   const { controller_mode, config_version } = await agent.json();
-  if (controller_mode === "legacy") return;
-
-  const activated = await request.post(`${path}/activate`, {
-    headers: { "X-CSRF-Token": csrf },
-    data: {
-      mode: "legacy",
-      expected_config_version: config_version,
-      client_request_id: crypto.randomUUID(),
-    },
-  });
-  expect(activated.ok()).toBe(true);
+  if (controller_mode !== "legacy") {
+    const activated = await request.post(`${path}/activate`, {
+      headers: { "X-CSRF-Token": csrf },
+      data: {
+        mode: "legacy",
+        expected_config_version: config_version,
+        client_request_id: crypto.randomUUID(),
+      },
+    });
+    expect(activated.ok()).toBe(true);
+  }
+  if (approvalTopics.length > 0) {
+    const policies = await request.put(`${prefix}/automation-policies`, {
+      headers: { "X-CSRF-Token": csrf },
+      data: { items: approvalTopics.map((topic) => ({ action_class: `reply.${topic}`, mode: "approval" })) },
+    });
+    expect(policies.ok()).toBe(true);
+  }
 }
 
 /** Open an entry of the More menu by its (Turkish) name. */

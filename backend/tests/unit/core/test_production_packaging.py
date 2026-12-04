@@ -49,11 +49,15 @@ def test_dockerfile_defines_multistage_nonroot_build_with_frozen_deps() -> None:
     assert "RUN npm run build" in dockerfile
     assert "uv sync --frozen --no-dev" in dockerfile
 
-    # Only VITE_API_BASE_URL is exposed to the frontend build stage (ADR-017 / INV-10)
+    # Only public URL settings are exposed to the frontend build stage (ADR-017 / INV-10)
     arg_lines = [
         line.strip() for line in dockerfile.splitlines() if line.strip().startswith("ARG ")
     ]
-    assert arg_lines == ['ARG VITE_API_BASE_URL=""', "ARG FFMPEG_DEBIAN_VERSION=7:5.1.9-0+deb12u1"]
+    assert arg_lines == [
+        'ARG VITE_API_BASE_URL=""',
+        'ARG VITE_PUBLIC_URL=""',
+        "ARG FFMPEG_DEBIAN_VERSION=7:5.1.9-0+deb12u1",
+    ]
     assert (
         'apt-get install -y --no-install-recommends "ffmpeg=${FFMPEG_DEBIAN_VERSION}"' in dockerfile
     )

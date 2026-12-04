@@ -10,7 +10,7 @@ from app.agent.context import assemble
 from app.agent.coordinator import claim, run_activation
 from app.agent.dm import send
 from app.agent.grounding import ReplyValidationArgs
-from app.agent.models import AgentThread
+from app.agent.models import AgentAction, AgentThread
 from app.agent.tools.broker import BrokerContext, build_default_broker
 from app.audit.models import AuditLog
 from app.inbox.models import Conversation, Message, ReplyDraft
@@ -26,7 +26,7 @@ from app.operations.send import execute_send_reply
 from tests.helpers.env import build_env
 from tests.integration.agent.test_coordinator import deps, result
 from tests.integration.agent.test_delegation import _account
-from tests.integration.agent.test_dm import deliver, process_inbound, setup
+from tests.integration.agent.test_dm import approve_agent_action, deliver, process_inbound, setup
 from tests.integration.agent.test_memory import learn, owner, prepared
 
 
@@ -189,6 +189,7 @@ def test_projected_old_memory_reply_cannot_send_after_privacy_change(
             captured.context,
             ReplyValidationArgs(template="Let us discuss your evening schedule.", language="en"),
         )
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
         draft = db.scalar(select(ReplyDraft))
         draft_id = draft.id
         assert draft.status == "queued"
@@ -364,6 +365,7 @@ def test_erasure_unknown_send_reconciles_without_resurrecting_message_body(
             captured.context,
             ReplyValidationArgs(template="Let us discuss your evening schedule.", language="en"),
         )
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
         draft_id = db.scalar(select(ReplyDraft.id))
         identity_id = db.scalar(select(CustomerIdentity.id))
         db.add(

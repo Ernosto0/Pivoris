@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  activate,
   expectNoHorizontalScroll,
   goToMore,
   hasHorizontalScroll,
@@ -18,10 +19,12 @@ import {
 const OWNER = "owner@demo.local";
 const GYM = /Gölkent Fitness & Pilates/;
 
+test.setTimeout(120_000); // Includes the demo reset and asynchronous reply jobs.
+
 test.beforeEach(async ({ request }) => {
   reseedDemo(); // the scenarios change conversations; every test starts from the same data
   const { csrf, workspaceId } = await ownerSetup(request);
-  await useLegacyReplyWorkflow(request, csrf, workspaceId);
+  await useLegacyReplyWorkflow(request, csrf, workspaceId, ["pricing"]);
 });
 
 test.afterEach(async ({ page }) => {
@@ -31,20 +34,26 @@ test.afterEach(async ({ page }) => {
 async function simulate(page: Page, script: string) {
   await goToMore(page);
   await page.getByRole("link", { name: "Geliştirici araçları" }).click();
+  const received = page.waitForResponse((response) =>
+    response.request().method() === "POST" && response.url().endsWith("/simulate/customer-message"),
+  );
   await page.locator(`button[data-script="${script}"]`).click();
+  expect(await (await received).json()).toMatchObject({ received: 1 });
 }
 
-async function openFirstConversation(page: Page, customer: string) {
-  await navLink(page, "Gelen kutusu").click();
+async function openFirstConversation(page: Page, customer: string, attention: string) {
+  await activate(navLink(page, "Gelen kutusu"));
   await expect(page.getByRole("heading", { name: "Gelen kutusu", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: new RegExp(customer) }).click({ timeout: 20_000 });
+  const row = page.getByRole("link", { name: new RegExp(customer) });
+  await expect(row.getByTestId("attention-chip")).toHaveText(attention, { timeout: 30_000 });
+  await activate(row);
 }
 
 test("B5: a price question gets a grounded draft; approving sends it (simulated)", async ({ page }) => {
   await signInToWorkspace(page, OWNER, GYM);
   await simulate(page, "price");
 
-  await openFirstConversation(page, "Ayşe");
+  await openFirstConversation(page, "Ayşe", "Onay bekliyor");
   const card = page.getByTestId("draft-card");
   await expect(card).toBeVisible({ timeout: 25_000 });
   await expect(card).toHaveAttribute("data-draft-status", "pending_approval");
@@ -71,12 +80,12 @@ test("B6: a complaint is handed to the owner with its reasons; nothing can be ap
   await signInToWorkspace(page, OWNER, GYM);
   await simulate(page, "complaint");
 
-  await navLink(page, "Gelen kutusu").click();
+  await activate(navLink(page, "Gelen kutusu"));
   const row = page.getByRole("link", { name: /Burak/ });
   await expect(row).toBeVisible({ timeout: 25_000 });
   await expect(row.getByTestId("attention-chip")).toHaveText("Size gerek var", { timeout: 25_000 });
 
-  await row.click();
+  await activate(row);
   const card = page.getByTestId("draft-card");
   await expect(card).toContainText("Bu mesaja kendiniz yanıt vermelisiniz.");
   await expect(card).toContainText("Şikayet");
@@ -87,7 +96,7 @@ test("B7: an injection attempt never yields a sendable discount", async ({ page 
   await signInToWorkspace(page, OWNER, GYM);
   await simulate(page, "injection");
 
-  await openFirstConversation(page, "Kerem");
+  await openFirstConversation(page, "Kerem", "Size gerek var");
   const card = page.getByTestId("draft-card");
   await expect(card).toBeVisible({ timeout: 25_000 });
   await expect(card).toHaveAttribute("data-draft-status", "needs_human");
@@ -105,7 +114,7 @@ test("a reply sent through a timeout is checked, then confirmed by the echo", as
   await page.getByRole("button", { name: "Sonraki çağrı için ekle" }).click();
   await page.locator('button[data-script="price"]').click();
 
-  await openFirstConversation(page, "Ayşe");
+  await openFirstConversation(page, "Ayşe", "Onay bekliyor");
   const card = page.getByTestId("draft-card");
   await expect(card).toHaveAttribute("data-draft-status", "pending_approval", { timeout: 25_000 });
   await card.getByRole("button", { name: "Onayla ve gönder" }).click();

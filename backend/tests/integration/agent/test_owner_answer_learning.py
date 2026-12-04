@@ -318,7 +318,12 @@ def test_telegram_answer_offers_a_single_use_button_that_saves_the_fact(
     result = process_update(
         db_session,
         clock,
-        _make_text_update(401, PLAIN, user_id=int(link.channel_user_id), chat_id=77001),
+        _make_text_update(
+            401,
+            f"answer Q-{str(qid)[:8]}: {PLAIN}",
+            user_id=int(link.channel_user_id),
+            chat_id=77001,
+        ),
         client=client,
     )
     assert result.action == "owner_question_answered"
@@ -369,7 +374,12 @@ def test_telegram_button_expires_and_is_bound_to_its_user(db_session, make_clien
     process_update(
         db_session,
         clock,
-        _make_text_update(411, PLAIN, user_id=int(link.channel_user_id), chat_id=77001),
+        _make_text_update(
+            411,
+            f"answer Q-{str(qid)[:8]}: {PLAIN}",
+            user_id=int(link.channel_user_id),
+            chat_id=77001,
+        ),
         client=client,
     )
     data = button(sent(mock)[-1])
@@ -411,7 +421,10 @@ def test_telegram_structured_answer_gets_a_note_and_no_button(db_session, make_c
         db_session,
         clock,
         _make_text_update(
-            421, "The exception costs 350 TL.", user_id=int(link.channel_user_id), chat_id=77001
+            421,
+            f"answer Q-{str(qid)[:8]}: The exception costs 350 TL.",
+            user_id=int(link.channel_user_id),
+            chat_id=77001,
         ),
         client=client,
     )
@@ -432,7 +445,12 @@ def test_token_cannot_accept_once_the_candidate_was_decided_elsewhere(
     process_update(
         db_session,
         clock,
-        _make_text_update(431, PLAIN, user_id=int(link.channel_user_id), chat_id=77001),
+        _make_text_update(
+            431,
+            f"answer Q-{str(qid)[:8]}: {PLAIN}",
+            user_id=int(link.channel_user_id),
+            chat_id=77001,
+        ),
         client=client,
     )
     data = button(sent(mock)[-1])
@@ -490,7 +508,8 @@ def test_deciding_the_answers_own_candidate_does_not_void_the_answer(
     session_factory, clock, monkeypatch, decision
 ):
     """Saving the answer as a fact right after answering must not stop the reply being sent."""
-    from tests.integration.agent.test_dm import drain
+    from app.agent.models import AgentAction
+    from tests.integration.agent.test_dm import approve_agent_action, drain
     from tests.integration.agent.test_owner_requests import answer, queue_answer, waiting
 
     world, fake, qid, _ = waiting(session_factory, clock, monkeypatch)
@@ -507,6 +526,9 @@ def test_deciding_the_answers_own_candidate_does_not_void_the_answer(
     queue_answer(fake, aid, version)
     drain(session_factory, clock)
     with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
+    drain(session_factory, clock)
+    with session_factory() as db:
         from app.integrations.instagram.models import SimSentMessage
 
         assert len(db.scalars(select(SimSentMessage)).all()) == 1
@@ -514,8 +536,9 @@ def test_deciding_the_answers_own_candidate_does_not_void_the_answer(
 
 @pytest.mark.commits
 def test_a_foreign_knowledge_change_still_voids_the_answer(session_factory, clock, monkeypatch):
+    from app.agent.models import AgentAction
     from app.knowledge.models import BusinessFact
-    from tests.integration.agent.test_dm import drain
+    from tests.integration.agent.test_dm import approve_agent_action, drain
     from tests.integration.agent.test_owner_requests import answer, queue_answer, waiting
 
     world, fake, qid, _ = waiting(session_factory, clock, monkeypatch)
@@ -535,6 +558,9 @@ def test_a_foreign_knowledge_change_still_voids_the_answer(session_factory, cloc
         )
         assert db.scalars(select(BusinessFact)).all()
     queue_answer(fake, aid, version)
+    drain(session_factory, clock)
+    with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
     drain(session_factory, clock)
     with session_factory() as db:
         from app.integrations.instagram.models import SimSentMessage

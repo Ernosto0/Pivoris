@@ -314,6 +314,7 @@ def test_telegram_photo_ingestion_no_caption_cached(
     """Photo without caption is ingested, stored, and cached for pending intake."""
     ws, owner, _ = _setup_linked_owner(db_session, clock, channel_user_id="99903")
 
+    db_session.commit()  # The photo download releases the webhook transaction before I/O.
     valid_jpeg = _make_test_jpeg(width=200, height=200, color="green")
     mock_tg = MockTelegramHandler(photo_bytes=valid_jpeg)
     client = TelegramClient(token="TEST_BOT_TOKEN", transport=httpx.MockTransport(mock_tg.handle))
@@ -360,6 +361,7 @@ def test_telegram_photo_with_caption_waits_for_the_owner_choice(
     or published until the owner chooses (the full flow is in test_telegram_photo_flow.py)."""
     ws, owner, _ = _setup_linked_owner(db_session, clock, channel_user_id="99904")
 
+    db_session.commit()  # The photo download releases the webhook transaction before I/O.
     valid_jpeg = _make_test_jpeg(width=300, height=300, color="red")
     mock_tg = MockTelegramHandler(photo_bytes=valid_jpeg)
     client = TelegramClient(token="TEST_BOT_TOKEN", transport=httpx.MockTransport(mock_tg.handle))
@@ -432,7 +434,7 @@ def test_telegram_owner_task_routed_to_active_agent(
 
     # Send owner instruction
     instruction = "Ahmet Bey'e randevu için dönüş yap"
-    payload = _make_text_update(update_id=4001, text=instruction, user_id=99905)
+    payload = _make_text_update(update_id=4001, text=f"task: {instruction}", user_id=99905)
     result = process_update(db_session, clock, payload, client=client)
 
     assert result.status == "processed"

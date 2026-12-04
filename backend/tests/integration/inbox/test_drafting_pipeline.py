@@ -241,8 +241,9 @@ def test_an_attachment_only_message_goes_to_a_person_without_a_model_call(
     gym,
     provider: FakeLLMProvider,  # type: ignore[no-untyped-def]
 ) -> None:
-    plan = inbox.drafted(None, attachments=[{"type": "image", "url": "https://x.test/a.jpg"}])
-    assert plan.attachment_only and plan.text is None
+    draft = inbox.ask(None, attachments=[{"type": "image", "url": "https://x.test/a.jpg"}])
+    assert draft.status == "needs_human" and draft.text is None
+    assert draft.decision_reasons == ["ATTACHMENT_ONLY"]
     assert provider.calls == [] and runs(inbox) == []
 
 

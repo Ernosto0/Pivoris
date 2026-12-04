@@ -246,7 +246,7 @@ def test_whatsapp_link_code_api_configured_and_off(client: TestClient, db_sessio
     client.app.dependency_overrides[get_app_settings] = lambda: cfg
     try:
         off = client.get(f"/api/v1/workspaces/{ws.id}/channels/availability", headers=headers)
-        assert off.status_code == 200 and off.json() == {"whatsapp": False}
+        assert off.status_code == 200 and off.json() == {"whatsapp": False, "telegram": False}
         response = client.post(url, json={"channel": "whatsapp"}, headers=headers)
         assert response.status_code == 409
         assert response.json()["code"] == "CONFLICT_STATE"
@@ -260,7 +260,10 @@ def test_whatsapp_link_code_api_configured_and_off(client: TestClient, db_sessio
             whatsapp_display_phone_number="905551112233",
         )
         response = client.get(f"/api/v1/workspaces/{ws.id}/channels/availability", headers=headers)
-        assert response.status_code == 200 and response.json() == {"whatsapp": True}
+        assert response.status_code == 200 and response.json() == {
+            "whatsapp": True,
+            "telegram": False,
+        }
         response = client.post(url, json={"channel": "whatsapp"}, headers=headers)
         assert response.status_code == 200, response.text
         data = response.json()

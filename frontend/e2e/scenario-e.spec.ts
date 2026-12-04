@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   API,
+  activate,
   dailyReport,
   expectNoHorizontalScroll,
   metricValue,
@@ -17,7 +18,7 @@ import {
 
 // Scenario E: review the day (docs/product/acceptance-criteria.md AC-E3, AC-E4, AC-E5, AC-X2).
 // Two customer messages arrive today through the signed-webhook path of the simulator; the
-// seeded history (H16) is yesterday's. Every number on the report opens a list with that many
+// demo also seeds recent conversations. Every number on the report opens a list with that many
 // rows, the SİMÜLASYON label is on the report, and the activity feed shows the same events.
 
 const OWNER = "owner@demo.local";
@@ -63,7 +64,8 @@ async function checkDrillDowns(page: Page, metrics: ReportMetric[]): Promise<num
     expect(metric.link.route, `${metric.key} has a drill-down`).toBeTruthy();
     const link = page.locator(`main a[href="${metric.link.route}"]`);
     await expect(link, metric.key).toHaveCount(1);
-    await link.click();
+    await activate(link);
+    await expect(page).toHaveURL(new URL(metric.link.route!, page.url()).href);
     await expect(page.getByTestId("metric-count"), metric.key).toBeVisible();
     const rows = await drillDownRows(page);
     if (metric.key === "median_first_response_minutes") {
@@ -74,7 +76,8 @@ async function checkDrillDowns(page: Page, metrics: ReportMetric[]): Promise<num
       await expect(page.getByTestId("metric-count")).toHaveText(`Toplam: ${metric.value}`);
     }
     await expectNoHorizontalScroll(page, `drill-down ${metric.key}`);
-    await page.getByRole("link", { name: "Rapora dön", exact: true }).click();
+    const back = page.getByRole("link", { name: "Rapora dön", exact: true });
+    await back.press("Enter");
     await expect(page.getByRole("heading", { name: "Günlük rapor", level: 1 })).toBeVisible();
   }
   return nonzero.length;
@@ -85,8 +88,10 @@ test("E: the command answer equals the report; every number opens a list of that
   request,
 }, testInfo) => {
   const { csrf, workspaceId } = await ownerSetup(request);
-  await useLegacyReplyWorkflow(request, csrf, workspaceId);
-  const pendingBefore = metricValue(await dailyReport(request, workspaceId), "pending_approvals_now");
+  await useLegacyReplyWorkflow(request, csrf, workspaceId, ["pricing", "hours"]);
+  const baseline = await dailyReport(request, workspaceId);
+  const inboundBefore = metricValue(baseline, "inbound_messages");
+  const pendingBefore = metricValue(baseline, "pending_approvals_now");
   await simulateMessage(request, csrf, workspaceId, "price");
   await simulateMessage(request, csrf, workspaceId, "hours");
   // The worker turns the webhook events into messages: wait until both are counted.
@@ -94,7 +99,7 @@ test("E: the command answer equals the report; every number opens a list of that
     .poll(async () => metricValue(await dailyReport(request, workspaceId), "inbound_messages"), {
       timeout: 30_000,
     })
-    .toBe(2);
+    .toBe(inboundBefore + 2);
   await expect.poll(async () => metricValue(await dailyReport(request, workspaceId), "pending_approvals_now"), {
     timeout: 30_000,
   }).toBe(pendingBefore + 2);
@@ -106,7 +111,7 @@ test("E: the command answer equals the report; every number opens a list of that
   const asked = Number(/toplam (\d+) gelen mesaj/.exec(await answer.innerText())![1]);
   const report = await dailyReport(request, workspaceId);
   expect(asked).toBe(metricValue(report, "inbound_messages")); // AC-E4 in the browser
-  expect(asked).toBe(2);
+  expect(asked).toBe(inboundBefore + 2);
   await expect(answer.getByTestId("simulated-badge")).toBeVisible();
 
   // The answer links to the report.
@@ -135,7 +140,7 @@ test("E: the command answer equals the report; every number opens a list of that
   );
   expect(api.ok()).toBe(true);
   const todays = (await api.json()).items.filter((e: { action: string }) => e.action === "message.received");
-  expect(todays).toHaveLength(2);
+  expect(todays).toHaveLength(inboundBefore + 2);
   await expect(received.first().getByTestId("simulated-badge")).toBeVisible();
   await expectNoHorizontalScroll(page, "activity");
 });
@@ -179,6 +184,7 @@ test("E: yesterday's seeded report has the H16 numbers, each opening its list", 
 
 test("E: historical links stay on their snapshot after state changes and regeneration", async ({ page, request }) => {
   const { csrf, workspaceId } = await ownerSetup(request);
+  await useLegacyReplyWorkflow(request, csrf, workspaceId);
   await signInToWorkspace(page, OWNER, GYM);
   await openMore(page, "Günlük rapor");
   await page.getByRole("button", { name: "Önceki gün" }).click();

@@ -14,7 +14,7 @@ from app.inbox.models import ReplyDraft
 from app.integrations.instagram.models import SimSentMessage
 from app.owner_requests import service
 from app.owner_requests.models import OwnerQuestion
-from tests.integration.agent.test_dm import drain, project_until_send_job
+from tests.integration.agent.test_dm import approve_agent_action, drain
 from tests.integration.agent.test_owner_requests import answer, queue_answer, waiting
 
 pytestmark = pytest.mark.commits
@@ -54,9 +54,12 @@ def test_queued_quote_rechecks_before_dispatch(session_factory, clock, monkeypat
     world, fake, qid, _ = waiting(session_factory, clock, monkeypatch)
     aid, version = answer(session_factory, clock, world, qid)
     queue_answer(fake, aid, version)
-    project_until_send_job(session_factory, clock)
+    drain(session_factory, clock)
     with session_factory() as db:
-        draft_id = db.scalar(select(ReplyDraft.id))
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
+        draft = db.scalar(select(ReplyDraft))
+        assert draft is not None and draft.status == "queued"
+        draft_id = draft.id
         q = db.get(OwnerQuestion, qid)
         if mutation == "cancel":
             service.decide(

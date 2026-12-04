@@ -17,6 +17,7 @@ from app.core.errors import AppError
 from app.identity.models import WorkspaceMember
 from app.knowledge.formatting import format_value
 from tests.factories import create_fact
+from tests.integration.agent.test_dm import approve_agent_action
 
 
 def arm(pub, *, mode="automatic"):
@@ -71,6 +72,12 @@ def submit(pub, ctx, item, *, scheduled=False):
     return tool(pub, ctx, "content.schedule" if scheduled else "content.publish", **args)
 
 
+def approve_publication(pub, action_id):
+    action = pub.session.get(AgentAction, uuid.UUID(action_id))
+    approve_agent_action(pub.session, pub.clock, pub.ctx, action)
+    return action
+
+
 @pytest.mark.parametrize("mode", ["automatic", "ask"])
 def test_agent_publish_version_two_uses_ledger_exactly_once(pub, mode):
     ctx = arm(pub, mode=mode)
@@ -79,16 +86,8 @@ def test_agent_publish_version_two_uses_ledger_exactly_once(pub, mode):
         pub.session, pub.clock, pub.ctx, item.id, expected_version=1, fields={"caption": "Merhaba"}
     )
     response = submit(pub, ctx, item)
-    if mode == "ask":
-        approval = pub.session.get(Approval, uuid.UUID(response["approval_id"]))
-        approvals.decide(
-            pub.session,
-            pub.clock,
-            pub.ctx,
-            approval.id,
-            decision="approve",
-            payload_hash=approval.payload_hash,
-        )
+    assert response["status"] == "waiting_approval"
+    approve_publication(pub, response["action_id"])
     assert pub.execute(item).kind == "published"
     assert pub.execute(item).kind == "skipped"
     assert len(pub.posts()) == 1
@@ -101,7 +100,7 @@ def test_agent_publish_version_two_uses_ledger_exactly_once(pub, mode):
 def test_agent_timeout_then_revocation_reconciles_without_second_post(pub):
     ctx = arm(pub)
     item = pub.draft()
-    submit(pub, ctx, item)
+    approve_publication(pub, submit(pub, ctx, item)["action_id"])
     pub.fail("publish", "timeout_after_success")
     assert pub.execute(item).kind == "unknown"
     op = pub.operation(item)
@@ -121,7 +120,7 @@ def test_agent_timeout_then_revocation_reconciles_without_second_post(pub):
 def test_agent_scheduled_dispatch_rechecks_current_authority(pub, revocation):
     ctx = arm(pub)
     item = pub.draft()
-    submit(pub, ctx, item, scheduled=True)
+    approve_publication(pub, submit(pub, ctx, item, scheduled=True)["action_id"])
     pub.clock.advance(hours=4)
     if revocation == "pause":
         pub.session.scalar(
@@ -146,7 +145,7 @@ def test_agent_future_schedule_survives_default_twenty_four_hour_action_ttl(pub)
     ctx = arm(pub)
     item = pub.draft()
     tool(pub, ctx, "content.read", kind="content", limit=10, cursor=None)
-    tool(
+    response = tool(
         pub,
         ctx,
         "content.schedule",
@@ -155,6 +154,7 @@ def test_agent_future_schedule_survives_default_twenty_four_hour_action_ttl(pub)
         local_date="2026-01-17",
         local_time="19:00",
     )
+    approve_publication(pub, response["action_id"])
     pub.clock.advance(days=2, hours=4)
     assert pub.execute(item).kind == "published"
 
@@ -173,8 +173,8 @@ def test_agent_fact_version_change_with_same_display_is_stale(pub):
     ctx = arm(pub)
     item = pub.draft(caption=format_value(fact.value_type, fact.value, "tr", "tr"))
     response = submit(pub, ctx, item)
-    assert response.get("status") == "queued", response
-    # A new verified version with an identical display must still fence the old grant.
+    approve_publication(pub, response["action_id"])
+    # A new verified version with an identical display must still fence the approved action.
     fact.current_version += 1
     pub.session.commit()
     assert pub.execute(item).kind == "failed"
@@ -184,7 +184,7 @@ def test_agent_fact_version_change_with_same_display_is_stale(pub):
 def test_agent_edit_after_scheduling_cannot_reuse_old_grant(pub):
     ctx = arm(pub)
     item = pub.draft()
-    submit(pub, ctx, item)
+    approve_publication(pub, submit(pub, ctx, item)["action_id"])
     old_version = item.version
     service.update(
         pub.session,
@@ -220,7 +220,7 @@ def test_manual_resubmission_after_agent_edit_has_fresh_legacy_authority(pub):
     ctx = arm(pub)
     item = pub.draft()
     response = submit(pub, ctx, item)
-    old_action = pub.session.get(AgentAction, uuid.UUID(response["action_id"]))
+    old_action = approve_publication(pub, response["action_id"])
     service.update(
         pub.session, pub.clock, pub.ctx, item.id, expected_version=1, fields={"caption": "Yeni"}
     )
@@ -236,7 +236,7 @@ def test_story_publication_uses_story_capability_without_feed_capability(pub):
     pub.account.capabilities = {**pub.account.capabilities, "publish_feed_image": False}
     pub.session.commit()
     item = pub.draft("story_image")
-    assert submit(pub, ctx, item)["status"] == "queued"
+    approve_publication(pub, submit(pub, ctx, item)["action_id"])
     assert pub.execute(item).kind == "published"
     assert pub.containers()[0].caption is None
 
@@ -265,7 +265,7 @@ def test_approval_rechecks_forecast_quota_after_competing_submission(pub, monkey
 def test_agent_cancel_scheduled_content_prevents_publish(pub):
     ctx = arm(pub)
     item = pub.draft()
-    submit(pub, ctx, item)
+    approve_publication(pub, submit(pub, ctx, item)["action_id"])
     response = tool(pub, ctx, "content.cancel", content_id=str(item.id), expected_version=1)
     assert response["status"] == "succeeded" and response["content_status"] == "cancelled"
     assert pub.execute(item).kind == "skipped"
@@ -301,7 +301,7 @@ def test_prepared_noncritical_fact_sources_are_preserved_until_dispatch(pub):
 
     item = pub.session.get(ContentItem, uuid.UUID(response["content_id"]))
     response = submit(pub, ctx, item)
-    action = pub.session.get(AgentAction, uuid.UUID(response["action_id"]))
+    action = approve_publication(pub, response["action_id"])
     assert [str(fact.id), 1] in action.content_intent["fact_refs"]
     fact.current_version += 1
     pub.session.commit()
@@ -368,7 +368,13 @@ def test_owner_task_loop_prepares_schedules_waits_for_verified_publish_then_comp
     run_activation(runner, pub.workspace.id, ctx.thread_id, build_default_broker())
     pub.session.expire_all()
     goal = pub.session.scalar(select(AgentSession).where(AgentSession.thread_id == ctx.thread_id))
-    assert goal.status == "waiting_operation"
+    assert goal.status == "waiting_approval"
+    action = pub.session.scalar(
+        select(AgentAction).where(
+            AgentAction.thread_id == ctx.thread_id, AgentAction.action_type == "content.publish"
+        )
+    )
+    approve_agent_action(pub.session, pub.clock, pub.ctx, action)
     item = pub.session.scalar(select(ContentItem))
     assert item.status == "scheduled" and not pub.posts()
     pub.clock.advance(hours=4)

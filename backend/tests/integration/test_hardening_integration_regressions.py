@@ -432,7 +432,7 @@ def test_serious8_telegram_messages_not_swallowed_and_target_replied_question(
                     "date": 1700000000,
                     "chat": {"id": 78100, "type": "private"},
                     "from": {"id": 78100, "is_bot": False, "first_name": "Owner"},
-                    "text": "300 TL",
+                    "text": "answer: 300 TL",
                 },
             },
             client=client,

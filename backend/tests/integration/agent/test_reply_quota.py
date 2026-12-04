@@ -13,7 +13,7 @@ from sqlalchemy import select
 from app.agent.coordinator import claim
 from app.agent.dm import send
 from app.agent.grounding import ReplyValidationArgs
-from app.agent.models import AgentSession, AgentThread
+from app.agent.models import AgentAction, AgentSession, AgentThread
 from app.agent.tools.broker import BrokerContext
 from app.inbox.models import Conversation, InboundEvent, Message, ReplyDraft
 from app.inbox.processing import process_inbound_event
@@ -23,7 +23,7 @@ from app.jobs.models import Job
 from app.notifications.models import Notification
 from app.plans import service
 from tests.integration.agent.test_coordinator import deps, result
-from tests.integration.agent.test_dm import deliver, drain, reply, setup
+from tests.integration.agent.test_dm import approve_agent_action, deliver, drain, reply, setup
 
 pytestmark = pytest.mark.commits
 
@@ -107,6 +107,9 @@ def test_the_agent_answers_again_when_the_plan_changes(session_factory, clock, m
     deliver(session_factory, clock, world, "Anyone there? I would like an answer.")
     reply(fake)
     fake.queue_step(result())
+    drain(session_factory, clock)
+    with session_factory() as db:
+        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
     drain(session_factory, clock)
     with session_factory() as db:
         assert len(db.scalars(select(SimSentMessage)).all()) == 1

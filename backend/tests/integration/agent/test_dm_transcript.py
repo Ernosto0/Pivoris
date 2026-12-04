@@ -1,9 +1,8 @@
 """F-03 Session 02: the account agent's reply in a conversation with a transcribed voice note
 always needs a person, even when the account's delegation makes ``dm.send`` automatic.
 
-The agent does not read transcripts yet (its context shows an audio attachment as
-``[attachment: audio]``); the guard is deterministic and reads stored rows, so it holds the day the
-agent does. The control is the same flow with no voice note, which sends by itself."""
+The fixture transcript and scripted reply are both in English. The control sends the same
+text message without a voice note and exercises the automatic path."""
 
 import uuid
 
@@ -26,7 +25,7 @@ pytestmark = pytest.mark.commits
 def deliver_with_voice(factory, clock, world, text, *, voice: bool, customer="customer-one"):
     ctx, account_id, external, settings = world
     mid = uuid.uuid4().hex
-    attachments = [wf.audio_attachment("mock-audio://price_question_tr")] if voice else None
+    attachments = [wf.audio_attachment("mock-audio://english_question")] if voice else None
     payload = wf.build_message_payload(
         external, customer, mid, text, clock.now(), attachments=attachments
     )

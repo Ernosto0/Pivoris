@@ -75,11 +75,20 @@ def world_meta(factory, clock, *, flag=True, mode=None):
     return world
 
 
-def deliver(factory, clock, world, *, external="comment", author="person", parent=None):
+def deliver(
+    factory,
+    clock,
+    world,
+    *,
+    external="comment",
+    author="person",
+    parent=None,
+    text="What is the price?",
+):
     value = {
         "id": external,
         "from": {"id": author, "username": "not-stored"},
-        "text": "What is the price?",
+        "text": text,
         "media": {"id": "media", "media_product_type": "FEED"},
     }
     if parent:
@@ -109,8 +118,8 @@ def deliver(factory, clock, world, *, external="comment", author="person", paren
     return result
 
 
-def prepare(factory, clock, world):
-    assert deliver(factory, clock, world).received == 1
+def prepare(factory, clock, world, *, text="What is the price?"):
+    assert deliver(factory, clock, world, text=text).received == 1
     with factory() as db:
         ctx = context(db, world)
         source = db.scalar(select(PublicComment).where(PublicComment.social_account_id == world[1]))
@@ -251,7 +260,7 @@ def test_approval_first_verified_answer_and_no_resend(
 
 def test_flag_off_stops_pending_automatic_reply(session_factory, clock, monkeypatch):
     world = world_meta(session_factory, clock, mode="automatic")
-    ctx, target = prepare(session_factory, clock, world)
+    ctx, target = prepare(session_factory, clock, world, text="What services do you offer?")
     answer = propose(session_factory, clock, ctx, target)
     assert answer.ok and answer.data["status"] == "queued"
     with session_factory() as db:
@@ -350,7 +359,7 @@ def test_dispatch_rechecks_expiry_and_real_owner_grant(session_factory, clock, m
     from app.integrations.instagram.base import META_PRIVATE_REPLY_WINDOW
 
     world = world_meta(session_factory, clock, mode="automatic")
-    ctx, target = prepare(session_factory, clock, world)
+    ctx, target = prepare(session_factory, clock, world, text="What services do you offer?")
     answer = propose(session_factory, clock, ctx, target)
     action_id = uuid.UUID(answer.data["action_id"])
     with session_factory() as db:
@@ -394,7 +403,7 @@ def test_automatic_real_reply_requires_current_owner_grant(
     from app.identity.models import WorkspaceMember
 
     world = world_meta(session_factory, clock, mode="automatic")
-    ctx, target = prepare(session_factory, clock, world)
+    ctx, target = prepare(session_factory, clock, world, text="What services do you offer?")
     answer = propose(session_factory, clock, ctx, target)
     assert answer.ok and answer.data["status"] == "queued"
     action_id = uuid.UUID(answer.data["action_id"])
