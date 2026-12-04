@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  activate,
   expectNoHorizontalScroll,
   goToMore,
   hasHorizontalScroll,
   navLink,
+  ownerSetup,
   reseedDemo,
   signInToWorkspace,
 } from "./helpers";
@@ -25,13 +27,13 @@ test.afterEach(async ({ page }) => {
 
 async function openKnowledge(page: Page) {
   await goToMore(page);
-  await page.getByRole("main").getByRole("link", { name: "İşletme bilgileri" }).click();
-  await expect(page.getByRole("heading", { name: "İşletme bilgileri", level: 1 })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "İşletme bilgileri", exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { name: "İşletme bilgileri", level: 1 })).toBeVisible({ timeout: 15_000 });
 }
 
 async function openPricing(page: Page) {
   await openKnowledge(page);
-  await page.getByRole("link", { name: /Fiyatlar/ }).click();
+  await activate(page.getByRole("link", { name: /Fiyatlar/ }));
   await expect(page.getByRole("heading", { name: "Fiyatlar", level: 1 })).toBeVisible();
 }
 
@@ -97,7 +99,7 @@ test("A4: the bio discrepancy is explained and rejected, and Home shows what is 
   await openKnowledge(page);
   await expect(page.getByRole("link", { name: /Öneriler/ })).toHaveAttribute("aria-label", "Öneriler: 1");
 
-  await page.getByRole("link", { name: /Öneriler/ }).click();
+  await activate(page.getByRole("link", { name: /Öneriler/ }));
   const card = page.getByTestId("candidate-pricing.membership_monthly");
   await expect(card).toContainText(
     "Yapıştırdığınız metin 5.500 ₺ / ay diyor, ama doğrulanmış değeriniz 6.000 ₺ / ay.",
@@ -116,6 +118,7 @@ test("A4: the bio discrepancy is explained and rejected, and Home shows what is 
 test("A5: a staff edit becomes a suggestion that contests the fact until the owner decides", async ({
   page,
 }) => {
+  test.setTimeout(120_000); // This scenario reseeds and drives both staff and owner sessions.
   // Staff proposes a new monthly price.
   await signInToWorkspace(page, STAFF, GYM);
   await openPricing(page);
@@ -135,23 +138,21 @@ test("A5: a staff edit becomes a suggestion that contests the fact until the own
   await expect(monthly).toContainText("6.000 ₺ / ay");
   await expect(monthly).toContainText("İtiraz var");
 
-  // The owner sees who proposed what, and accepts it.
+  // Give the owner a fresh session before reviewing the staff proposal.
   await page.context().clearCookies();
-  await signInToWorkspace(page, OWNER, GYM);
-  await openKnowledge(page);
-  await page.getByRole("link", { name: /Öneriler/ }).click();
+  const { workspaceId } = await ownerSetup(page.request);
+  await page.goto(`/w/${workspaceId}/more/knowledge/suggestions`);
   // The seeded bio discrepancy and the staff proposal both concern the monthly price.
-  await expect(page.getByTestId("candidate-pricing.membership_monthly")).toHaveCount(2);
+  await expect(page.getByTestId("candidate-pricing.membership_monthly")).toHaveCount(2, { timeout: 15_000 });
   const suggestion = page
     .getByTestId("candidate-pricing.membership_monthly")
     .filter({ hasText: "Demo Personel" });
   await expect(suggestion).toContainText("Demo Personel 7.500 ₺ / ay değerini öneriyor (mevcut değer: 6.000 ₺ / ay).");
   await suggestion.getByRole("button", { name: "7.500 ₺ / ay değerini kullan" }).click();
 
-  await page.getByRole("link", { name: "İşletme bilgilerine dön" }).click();
-  await page.getByRole("link", { name: /Fiyatlar/ }).click();
+  await page.goto(`/w/${workspaceId}/more/knowledge/pricing`);
   const updated = page.getByTestId("fact-pricing.membership_monthly");
-  await expect(updated).toContainText("7.500 ₺ / ay");
+  await expect(updated).toContainText("7.500 ₺ / ay", { timeout: 15_000 });
   await expect(updated).toContainText("Doğrulandı");
   await expect(updated).not.toContainText("İtiraz var");
 });

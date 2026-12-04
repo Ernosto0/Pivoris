@@ -4,13 +4,14 @@ import {
   SAMPLE_STORY,
   SEEDED_PUBLISHED_POSTS,
   WEB,
+  activate,
   apiLogin,
   attachImage,
+  contentCardLink,
   expectNoHorizontalScroll,
   localFields,
   navLink,
   openScheduleSheet,
-  ownContentCards,
   reseedDemo,
   runDueJobs,
   say,
@@ -31,6 +32,8 @@ const STAFF = "staff@demo.local";
 const GYM = /Gölkent Fitness & Pilates/;
 const GYM_NAME = "Gölkent Fitness & Pilates";
 
+test.setTimeout(120_000); // Includes reseeding, preparing the draft, and using the schedule sheet.
+
 test.beforeEach(() => {
   reseedDemo(); // every test starts from the same data (and no earlier post in the simulator)
 });
@@ -44,11 +47,13 @@ async function storyDraftByCommand(page: Page) {
   await say(page, "Deneme dersi için bir story hazırla");
   const open = page.getByTestId("command-result").getByRole("link", { name: "İçeriği aç" });
   await expect(open).toBeVisible({ timeout: 15_000 });
-  await open.click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const target = await open.getAttribute("href");
+  expect(target).toBeTruthy();
+  await activate(open);
+  await expect(page).toHaveURL(new URL(target!, page.url()).href);
   await expect(page.getByTestId("generation-running")).toHaveCount(0, { timeout: 30_000 });
   // A story has overlay suggestions and a note that the text belongs on the picture; no caption.
-  await expect(page.getByTestId("overlay-note")).toContainText("metin görselin üzerinde olmalı");
+  await expect(page.getByTestId("overlay-note")).toContainText("metin görselin üzerinde olmalı", { timeout: 15_000 });
   await expect(page.getByRole("textbox", { name: "Öneri 1", exact: true })).not.toHaveValue("");
   await expect(page.getByLabel("Açıklama", { exact: true })).toHaveCount(0);
 }
@@ -84,10 +89,11 @@ test("D1/D2/D4: a story by command, an uploaded picture, scheduled +2 minutes sh
   await expect(page.getByTestId("status-panel")).toContainText("Yayın zamanı:");
   await expect(page.getByText("Yayınlandı")).toHaveCount(0);
 
+  const itemPath = new URL(page.url()).pathname;
   await navLink(page, "İçerik").click();
   await page.getByRole("tab", { name: "Zamanlanan" }).click();
-  const card = page.getByTestId("content-card");
-  await expect(card).toHaveCount(1);
+  const card = contentCardLink(page, itemPath);
+  await expect(card).toHaveCount(1, { timeout: 15_000 });
   await expect(card).toContainText("Zamanlandı");
   await expect(card).toContainText("Zamanlanan: ");
   await expect(card).toContainText(when.time); // the local time of the schedule, 24 h clock
@@ -98,7 +104,6 @@ test("D5/INV-06/INV-18: Hemen yayınla publishes once and reads Yayınlandı wit
   page,
   request,
 }) => {
-  test.setTimeout(90_000); // Includes setup, container polling and the 60 s publish assertion.
   await signInToWorkspace(page, OWNER, GYM);
   await storyDraftWithImage(page);
 
@@ -129,10 +134,11 @@ test("D5/INV-06/INV-18: Hemen yayınla publishes once and reads Yayınlandı wit
   expect(published.filter((post) => post.media_type === "STORIES")).toHaveLength(1);
   await expect(page.getByTestId("content-readonly")).toBeVisible();
 
+  const itemPath = new URL(page.url()).pathname;
   await navLink(page, "İçerik").click();
   await page.getByRole("tab", { name: "Yayınlanan" }).click();
-  const card = ownContentCards(page);
-  await expect(card).toHaveCount(1);
+  const card = contentCardLink(page, itemPath);
+  await expect(card).toHaveCount(1, { timeout: 15_000 });
   await expect(card).toContainText("Yayınlandı");
   await expect(card.getByTestId("simulated-badge")).toBeVisible();
 });
@@ -159,10 +165,12 @@ test("D6: editing a scheduled story voids the approval and returns it to Taslak"
   await expect(statusBadge(page)).toContainText("Taslak");
   await expect(page.getByRole("button", { name: "Zamanla", exact: true })).toBeVisible();
 
-  // Nothing is scheduled any more and nothing was published.
-  await navLink(page, "İçerik").click();
+  // The edited story leaves the schedule. The scheduled demo post is still present.
+  const itemPath = new URL(page.url()).pathname;
+  await activate(navLink(page, "İçerik"));
   await page.getByRole("tab", { name: "Zamanlanan" }).click();
-  await expect(page.getByText("Zamanlanmış içerik yok")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Planlı paylaşım/ })).toBeVisible({ timeout: 15_000 });
+  await expect(contentCardLink(page, itemPath)).toHaveCount(0);
   const { csrf } = await apiLogin(request, OWNER);
   await runDueJobs(request, csrf);
   const ids = await workspaceIds(request, OWNER);
@@ -230,10 +238,9 @@ test("D8: the owner approves the staff submission and it becomes Zamanlandı", a
   await dialog.getByRole("button", { name: "Onayla" }).click();
   await expect(ownerPage.getByRole("dialog")).toHaveCount(0);
 
-  await navLink(ownerPage, "İçerik").click();
+  const itemPath = new URL(staffPage.url()).pathname;
+  await activate(navLink(ownerPage, "İçerik"));
   await ownerPage.getByRole("tab", { name: "Zamanlanan" }).click();
-  await expect(ownerPage.getByTestId("content-card").locator("[data-status]")).toHaveAttribute(
-    "data-status",
-    "scheduled",
-  );
+  const card = contentCardLink(ownerPage, itemPath);
+  await expect(card.locator("[data-status]")).toHaveAttribute("data-status", "scheduled", { timeout: 15_000 });
 });

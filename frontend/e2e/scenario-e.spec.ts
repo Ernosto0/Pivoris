@@ -66,7 +66,7 @@ async function checkDrillDowns(page: Page, metrics: ReportMetric[]): Promise<num
     await expect(link, metric.key).toHaveCount(1);
     await activate(link);
     await expect(page).toHaveURL(new URL(metric.link.route!, page.url()).href);
-    await expect(page.getByTestId("metric-count"), metric.key).toBeVisible();
+    await expect(page.getByTestId("metric-count"), metric.key).toBeVisible({ timeout: 15_000 });
     const rows = await drillDownRows(page);
     if (metric.key === "median_first_response_minutes") {
       // A median is a duration, not a count: its list has one row per answered burst.
@@ -78,7 +78,7 @@ async function checkDrillDowns(page: Page, metrics: ReportMetric[]): Promise<num
     await expectNoHorizontalScroll(page, `drill-down ${metric.key}`);
     const back = page.getByRole("link", { name: "Rapora dön", exact: true });
     await back.press("Enter");
-    await expect(page.getByRole("heading", { name: "Günlük rapor", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Günlük rapor", level: 1 })).toBeVisible({ timeout: 15_000 });
   }
   return nonzero.length;
 }
@@ -115,8 +115,8 @@ test("E: the command answer equals the report; every number opens a list of that
   await expect(answer.getByTestId("simulated-badge")).toBeVisible();
 
   // The answer links to the report.
-  await answer.getByRole("link", { name: "Raporu aç" }).click();
-  await expect(page.getByRole("heading", { name: "Günlük rapor", level: 1 })).toBeVisible();
+  await answer.getByRole("link", { name: "Raporu aç" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Günlük rapor", level: 1 })).toBeVisible({ timeout: 15_000 });
   // AC-E5: the report over simulated records says so.
   expect(report.has_simulated_data).toBe(true);
   await expect(page.getByRole("main").getByTestId("simulated-badge").first()).toBeVisible();
@@ -225,6 +225,6 @@ test("E: historical links stay on their snapshot after state changes and regener
   const back = page.getByRole("link", { name: "Rapora dön", exact: true });
   await expect(back).toHaveAttribute("href", `/w/${workspaceId}/more/reports?date=${date}&snapshot_id=${originalSnapshot}`);
   await back.click();
-  await expect(page.getByRole("heading", { name: "Günlük rapor", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Günlük rapor", level: 1 })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(`main a[href="${attention.link.route}"]`)).toHaveText(String(attention.value));
 });

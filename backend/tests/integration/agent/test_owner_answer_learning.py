@@ -536,9 +536,8 @@ def test_deciding_the_answers_own_candidate_does_not_void_the_answer(
 
 @pytest.mark.commits
 def test_a_foreign_knowledge_change_still_voids_the_answer(session_factory, clock, monkeypatch):
-    from app.agent.models import AgentAction
     from app.knowledge.models import BusinessFact
-    from tests.integration.agent.test_dm import approve_agent_action, drain
+    from tests.integration.agent.test_dm import drain
     from tests.integration.agent.test_owner_requests import answer, queue_answer, waiting
 
     world, fake, qid, _ = waiting(session_factory, clock, monkeypatch)
@@ -558,9 +557,6 @@ def test_a_foreign_knowledge_change_still_voids_the_answer(session_factory, cloc
         )
         assert db.scalars(select(BusinessFact)).all()
     queue_answer(fake, aid, version)
-    drain(session_factory, clock)
-    with session_factory() as db:
-        approve_agent_action(db, clock, world[0], db.scalar(select(AgentAction)))
     drain(session_factory, clock)
     with session_factory() as db:
         from app.integrations.instagram.models import SimSentMessage

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 export const DEMO_PASSWORD = process.env.E2E_DEMO_PASSWORD ?? "demo-password";
 export const API = `http://localhost:${process.env.E2E_API_PORT ?? "8000"}`;
@@ -53,7 +53,7 @@ export async function loginViaUi(page: Page, email: string, password = DEMO_PASS
 
 export async function activate(control: Locator) {
   await control.scrollIntoViewIfNeeded();
-  if (test.info().project.use.hasTouch) {
+  if (await control.page().evaluate(() => navigator.maxTouchPoints > 0)) {
     await control.tap();
   } else {
     await control.click();
@@ -136,7 +136,7 @@ export async function signInToWorkspace(page: Page, email: string, workspaceName
   await page.goto("/login");
   await loginViaUi(page, email);
   await activate(page.getByRole("link", { name: workspaceName }));
-  await expect(page.getByRole("heading", { name: /^(Merhaba|Hello), /, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^(Merhaba|Hello), /, level: 1 })).toBeVisible({ timeout: 15_000 });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -235,6 +235,10 @@ export const SEEDED_PUBLISHED_POSTS = 1;
 export const SEEDED_POST_TITLE = "Haftalık paylaşım";
 
 /** The content cards a test created itself: the seeded history posts are left out. */
+export function contentCardLink(page: Page, itemPath: string) {
+  return page.getByTestId("content-card").and(page.locator(`a[href="${itemPath}"]`));
+}
+
 export function ownContentCards(page: Page) {
   return page.getByTestId("content-card").filter({ hasNotText: SEEDED_POST_TITLE });
 }

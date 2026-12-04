@@ -23,9 +23,11 @@ The CI run for `4767b26` passed Linux mypy, both dependency audits, the import c
 
 The focused backend reruns covered all 49 failures from GitHub Actions. The initial rerun cleared 42 and the follow-up cleared the other seven. Both mypy platforms passed for 489 source files. Ruff and all 29 import contracts passed. The frontend rerun passed all 1,010 assertions. The dependency audits passed, the 272 strict fake-provider evals and 69 account-agent journeys passed, lint and type checks passed, and the frontend built successfully. OpenAPI export and TypeScript client regeneration matched the committed artifacts. Mobile WebKit passed the five onboarding scenarios, four reply scenarios, three report scenarios and two reconnect scenarios in focused runs.
 
+The broader local runs exposed additional failures. The voice fixture now schedules transcription before the scripted reply and passed 15 cases over five repetitions. A test edit had applied approval to a negative owner-answer case. The original assertion was restored and the three related cases passed. The browser specs now allow time for the tested pages to load and locate the specific content item alongside the seeded posts. The fact-change hold, scheduling, immediate publication and schedule invalidation scenarios passed focused WebKit reruns. The price-approval flow also passed in both Chromium projects.
+
 ## Remaining acceptance
 
-- Verify the unfiltered backend suite and all three Playwright projects on the final revision, then obtain fresh GitHub Actions results on a pull request.
+- The unfiltered runs started before the later fixture changes and reported failures. Fresh backend and browser results are required for the final revision. A branch push and pull request require the owner's go-ahead.
 - GitHub's passing Gitleaks step scanned the one pushed commit. The separate local full-history scan reported seven generic matches in a development-only billing fixture, an invite test, implementation notes and generated documentation. The redacted scan of the follow-up patch found no matches. The full-history review remains open.
 - The briefing job reaches the deterministic fallback because the existing `agent_runs.task` constraint rejects `narrate_briefing`. Enabling model narration would change provider usage. The change remains an owner decision.
 

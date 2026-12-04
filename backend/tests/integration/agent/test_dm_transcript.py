@@ -7,7 +7,7 @@ text message without a voice note and exercises the automatic path."""
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.agent.models import AgentAction
 from app.approvals.models import Approval
@@ -16,8 +16,9 @@ from app.inbox.models import MessageTranscript
 from app.integrations.instagram import webhook_format as wf
 from app.integrations.instagram.models import SimInboundMessage, SimSentMessage
 from app.integrations.llm.fake import FakeLLMProvider
+from app.jobs.models import Job
 from tests.integration.agent.test_coordinator import deps, result
-from tests.integration.agent.test_dm import drain, reply, setup
+from tests.integration.agent.test_dm import drain, process_inbound, reply, setup
 
 pytestmark = pytest.mark.commits
 
@@ -41,7 +42,7 @@ def deliver_with_voice(factory, clock, world, text, *, voice: bool, customer="cu
             )
         )
         db.commit()
-        return ingest_webhook(
+        ingest_webhook(
             db,
             clock,
             settings,
@@ -53,6 +54,19 @@ def deliver_with_voice(factory, clock, world, text, *, voice: bool, customer="cu
                 )
             },
         )
+    if voice:
+        process_inbound(factory, clock)
+        # This test exercises policy after transcription. Run that job before the first model
+        # step even when the two jobs are otherwise tied on priority and time.
+        with factory() as db:
+            db.execute(
+                update(Job)
+                .where(
+                    Job.workspace_id == ctx.workspace_id, Job.job_type == "transcribe_voice_note"
+                )
+                .values(priority=-1)
+            )
+            db.commit()
 
 
 @pytest.mark.parametrize("voice", [False, True])

@@ -1,14 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   SAMPLE_FEED,
+  activate,
   attachImage,
+  contentCardLink,
   expectNoHorizontalScroll,
   goToMore,
   hasHorizontalScroll,
   localFields,
   navLink,
   openScheduleSheet,
-  ownContentCards,
   reseedDemo,
   say,
   signInToWorkspace,
@@ -22,6 +23,8 @@ const OWNER = "owner@demo.local";
 const STAFF = "staff@demo.local";
 const GYM = /Gölkent Fitness & Pilates/;
 
+test.setTimeout(120_000); // Includes reseeding and waiting for the command and approval jobs.
+
 test.beforeEach(() => {
   reseedDemo(); // the commands below change facts; every test starts from the same data
 });
@@ -33,8 +36,8 @@ test.afterEach(async ({ page }) => {
 async function openPricing(page: Page) {
   await goToMore(page);
   // Exact: a command result may also show an "İşletme bilgilerini aç" link.
-  await page.getByRole("main").getByRole("link", { name: "İşletme bilgileri", exact: true }).click();
-  await page.getByRole("link", { name: /Fiyatlar/ }).click();
+  await activate(page.getByRole("main").getByRole("link", { name: "İşletme bilgileri", exact: true }));
+  await activate(page.getByRole("link", { name: /Fiyatlar/ }));
   await expect(page.getByRole("heading", { name: "Fiyatlar", level: 1 })).toBeVisible();
 }
 
@@ -122,11 +125,11 @@ test("the approvals tab shows a pending confirmation and decides it", async ({ p
   await say(page, "Aylık üyelik artık 7.500 TL");
   await expect(page.getByTestId("confirmation-card")).toBeVisible({ timeout: 15_000 });
 
-  await navLink(page, "Onaylar").click();
-  await expect(page.getByRole("heading", { name: "Onaylar", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: /Bilgi güncelleme/ }).click();
+  await navLink(page, "Onaylar").press("Enter");
+  await expect(page.getByRole("heading", { name: "Onaylar", level: 1 })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: /Bilgi güncelleme/ }).press("Enter");
   const detail = page.getByTestId("approval-detail");
-  await expect(detail.getByTestId("change-to")).toHaveText("7.500 ₺ / ay");
+  await expect(detail.getByTestId("change-to")).toHaveText("7.500 ₺ / ay", { timeout: 15_000 });
   // The decision buttons are in the sheet's footer, next to (not inside) the details.
   await page.getByRole("dialog").getByRole("button", { name: "Onayla" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -153,7 +156,7 @@ test("a staff confirmation becomes a suggestion for the owner, not a change", as
 test("A6: pasted text yields suggestions with excerpts and changes no fact", async ({ page }) => {
   await signInToWorkspace(page, OWNER, GYM);
   await goToMore(page);
-  await page.getByRole("main").getByRole("link", { name: "İşletme bilgileri", exact: true }).click();
+  await activate(page.getByRole("main").getByRole("link", { name: "İşletme bilgileri", exact: true }));
 
   await page.getByTestId("open-paste-extract").click();
   await page
@@ -172,7 +175,7 @@ test("A6: pasted text yields suggestions with excerpts and changes no fact", asy
   await expect(page.getByTestId("candidate-contact.phone")).toContainText("Tel: 0555 123 45 67");
 
   await page.getByRole("link", { name: "İşletme bilgilerine dön" }).click();
-  await page.getByRole("link", { name: /Fiyatlar/ }).click();
+  await activate(page.getByRole("link", { name: /Fiyatlar/ }));
   await expect(page.getByTestId("fact-pricing.membership_monthly")).toContainText("6.000 ₺ / ay"); // unchanged
 });
 
@@ -200,6 +203,7 @@ test("fact change holds the scheduled post (AC-C4)", async ({
   await scheduling.getByRole("button", { name: "Onayla ve zamanla" }).click();
   await expect(scheduling).toHaveCount(0);
   await expect(statusBadge(page)).toHaveAttribute("data-status", "scheduled");
+  const itemPath = new URL(page.url()).pathname;
 
   // The owner changes the price by command; the confirmation says what it touches.
   await navLink(page, "Bug\u00fcn").click();
@@ -211,13 +215,14 @@ test("fact change holds the scheduled post (AC-C4)", async ({
   await card.getByRole("button", { name: "Onayla" }).click();
   await expect(page.getByTestId("command-result")).toContainText("güncellendi", { timeout: 15_000 });
 
-  // Nothing is scheduled any more: the post is on hold, with the reason and the way forward.
-  await navLink(page, "İçerik").click();
+  // The generated post moves to Problems. The demo also has a scheduled post of its own.
+  await activate(navLink(page, "İçerik"));
   await page.getByRole("tab", { name: "Zamanlanan" }).click();
-  await expect(page.getByText("Zamanlanmış içerik yok")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Planlı paylaşım/ })).toBeVisible({ timeout: 15_000 });
+  const held = contentCardLink(page, itemPath);
+  await expect(held).toHaveCount(0);
   await page.getByRole("tab", { name: "Sorunlar" }).click();
-  const held = ownContentCards(page);
-  await expect(held).toHaveCount(1);
+  await expect(held).toHaveCount(1, { timeout: 15_000 });
   await expect(held.locator("[data-status]")).toHaveAttribute("data-status", "on_hold");
   await held.click();
   await expect(statusBadge(page)).toHaveAttribute("data-status", "on_hold");

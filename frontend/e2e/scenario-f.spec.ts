@@ -3,6 +3,7 @@ import {
   SEEDED_PUBLISHED_POSTS,
   addFailureRule,
   apiLogin,
+  contentCardLink,
   expectNoHorizontalScroll,
   localFields,
   ownContentCards,
@@ -116,8 +117,8 @@ test("F7: a transient error shows when it will be tried again (Tekrar denenecek 
   // Still in the "Zamanlanan" tab, with the same time, and nothing has been published.
   await page.getByRole("main").getByRole("link", { name: "İçerik" }).click();
   await page.getByRole("tab", { name: "Zamanlanan" }).click();
-  const card = page.getByTestId("content-card");
-  await expect(card).toHaveCount(1);
+  const card = contentCardLink(page, `/w/${env.workspaceId}/content/${contentId}`);
+  await expect(card).toHaveCount(1, { timeout: 15_000 });
   await expect(card).toContainText(`Tekrar denenecek ${match![1]}:${match![2]}`);
   expect(await simulatorPublished(request, env.workspaceId)).toHaveLength(SEEDED_PUBLISHED_POSTS);
 });
