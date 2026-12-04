@@ -12,6 +12,7 @@ import {
   localFields,
   navLink,
   openScheduleSheet,
+  ownerSetup,
   reseedDemo,
   runDueJobs,
   say,
@@ -230,9 +231,9 @@ test("D8: the owner approves the staff submission and it becomes Zamanlandı", a
     viewport: staffPage.viewportSize(),
   });
   const ownerPage = await ownerContext.newPage();
-  await signInToWorkspace(ownerPage, OWNER, GYM);
-  await navLink(ownerPage, "Onaylar").click();
-  await ownerPage.getByRole("button", { name: /İçerik yayınlama/ }).first().click();
+  const { workspaceId } = await ownerSetup(ownerPage.request);
+  await ownerPage.goto(`/w/${workspaceId}/approvals`);
+  await ownerPage.getByRole("button", { name: /İçerik yayınlama/ }).press("Enter");
   const dialog = ownerPage.getByRole("dialog");
   await expect(dialog).toContainText("Bu onayla yayınlanacak içerik");
   await dialog.getByRole("button", { name: "Onayla" }).click();
@@ -243,4 +244,5 @@ test("D8: the owner approves the staff submission and it becomes Zamanlandı", a
   await ownerPage.getByRole("tab", { name: "Zamanlanan" }).click();
   const card = contentCardLink(ownerPage, itemPath);
   await expect(card.locator("[data-status]")).toHaveAttribute("data-status", "scheduled", { timeout: 15_000 });
+  await ownerContext.close();
 });
